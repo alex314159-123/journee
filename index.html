@@ -5,18 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fafaf9">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon.svg">
 <title>Journée</title>
 <style>
   :root {
-    --bg: #fafaf9; --fg: #1c1917; --mute: #a8a29e; --line: #e7e5e4;
+    --bg: #fafaf9; --fg: #1c1917; --mute: #a8a29e; --line: #e7e5e4; --text2: #57534e;
     --card: #ffffff; --accent: #1c1917; --ok: #16a34a; --bad: #dc2626; --soft-bad: #fef2f2;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0c0a09; --fg: #f5f5f4; --mute: #78716c; --line: #292524;
+    :root { --bg: #0c0a09; --fg: #f5f5f4; --mute: #78716c; --line: #292524; --text2: #d6d3d1;
       --card: #1c1917; --accent: #f5f5f4; --soft-bad: #2a1212; }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -26,63 +25,120 @@
   main { max-width: 520px; margin: 0 auto; padding: 24px 20px; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   input { font: inherit; color: inherit; background: none; border: 0; outline: none; width: 100%; }
+  code { font: 13px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--line);
+    padding: 1px 5px; border-radius: 4px; word-break: break-all; }
 
-  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 20px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 20px; }
   h1 { font-size: 28px; font-weight: 650; letter-spacing: -.02em; text-transform: capitalize; }
-  .nav { display: flex; gap: 4px; }
-  .nav button { width: 32px; height: 32px; border-radius: 8px; color: var(--mute); font-size: 18px; }
-  .nav button:hover { background: var(--line); color: var(--fg); }
-  .sub { color: var(--mute); font-size: 14px; margin: -14px 0 20px; }
+  h2 { font-size: 17px; font-weight: 600; margin: 28px 0 8px; }
+  .nav { display: flex; align-items: center; gap: 2px; }
+  .ib { width: 34px; height: 34px; border-radius: 8px; color: var(--mute); font-size: 20px;
+    display: grid; place-items: center; }
+  .ib:hover, .ib.on { background: var(--line); color: var(--fg); }
+  .ib svg { width: 19px; height: 19px; }
+  .pill { font-size: 13px; padding: 6px 10px; border-radius: 999px; background: var(--accent); color: var(--bg); margin-right: 4px; }
+  .sub { color: var(--mute); font-size: 14px; margin: -16px 0 20px; }
+
+  .cal { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: -8px 0 20px; }
+  .cal-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .cal-h b { font-weight: 600; text-transform: capitalize; font-size: 15px; }
+  .cal-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+  .cal-g span { font-size: 11px; color: var(--mute); padding: 4px 0; }
+  .cal-g button { width: 38px; height: 38px; margin: 0 auto; border-radius: 50%; font-size: 14px; position: relative; font-variant-numeric: tabular-nums; }
+  .cal-g button:hover { background: var(--line); }
+  .cal-g button.today { box-shadow: inset 0 0 0 1.5px var(--fg); }
+  .cal-g button.sel { background: var(--accent); color: var(--bg); }
+  .cal-g button.has::after { content: ""; position: absolute; left: 50%; bottom: 4px; width: 4px; height: 4px;
+    margin-left: -2px; border-radius: 50%; background: currentColor; opacity: .5; }
 
   .add { display: flex; align-items: center; gap: 10px; background: var(--card);
     border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
   .add span { color: var(--mute); font-size: 20px; line-height: 1; }
   .hint { color: var(--mute); font-size: 12px; margin: 0 4px 20px; }
+  .preview { font-size: 13px; color: var(--text2); margin: 0 4px 20px; min-height: 18px; }
+  .linkbtn { color: var(--mute); font-size: 13px; text-decoration: underline; }
 
   ul { list-style: none; }
-  li.row { display: flex; align-items: center; gap: 12px; padding: 12px 4px;
-    border-bottom: 1px solid var(--line); }
+  li.row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; background: var(--bg);
+    border-bottom: 1px solid var(--line); transition: transform .15s; position: relative; }
+  li.dragging { transition: none; z-index: 2; box-shadow: 0 6px 20px rgba(0,0,0,.12); border-radius: 10px; }
   .check { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--mute);
     display: grid; place-items: center; font-size: 13px; color: transparent; }
   .done .check { background: var(--ok); border-color: var(--ok); color: #fff; }
   .fail .check { background: var(--bad); border-color: var(--bad); color: #fff; }
-  .time { flex: none; width: 46px; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--mute); }
+  .time { flex: none; width: 46px; text-align: left; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--mute); }
   .now .time { color: var(--fg); font-weight: 600; }
   .txt { flex: 1; min-width: 0; }
   .txt small { display: block; color: var(--mute); font-size: 12px; }
-  .done .txt > b, .fail .txt > b { text-decoration: line-through; color: var(--mute); font-weight: 400; }
   .txt > b { font-weight: 400; }
+  .done .txt > b, .fail .txt > b { text-decoration: line-through; color: var(--mute); }
   .del { color: var(--mute); opacity: 0; font-size: 18px; padding: 0 4px; }
   li.row:hover .del { opacity: 1; }
+  .handle { flex: none; color: var(--mute); cursor: grab; touch-action: none; padding: 6px 2px; display: grid; place-items: center; }
+  .handle svg { width: 14px; height: 14px; }
   @media (hover: none) { .del { opacity: .5; } }
   .empty { color: var(--mute); text-align: center; padding: 40px 0; font-size: 14px; }
 
-  .scold { background: var(--soft-bad); color: var(--bad); border-radius: 12px; padding: 14px 16px;
-    margin-bottom: 20px; font-size: 14px; }
+  .scold { background: var(--soft-bad); color: var(--bad); border-radius: 12px; padding: 14px 16px; margin-bottom: 20px; font-size: 14px; }
   .scold b { display: block; margin-bottom: 4px; font-size: 15px; }
   .scold p + p { margin-top: 6px; }
-
   .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--ok); }
   .fail .bar i { background: var(--bad); }
-  .min { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--mute);
-    padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); }
+  .min { flex: none; font-size: 13px; color: var(--mute); padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); }
   .streak { flex: none; font-size: 12px; color: var(--mute); }
-
   .progress { display: flex; gap: 6px; margin-bottom: 20px; }
   .progress i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
   .progress i.on { background: var(--ok); } .progress i.off { background: var(--bad); }
 
-  .toggle { display: flex; gap: 6px; margin: 8px 0 20px; }
-  .toggle button { font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--mute); }
-  .toggle button.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  .seg { display: flex; background: var(--line); border-radius: 10px; padding: 3px; margin-bottom: 20px; }
+  .seg button { flex: 1; padding: 7px 0; border-radius: 8px; font-size: 14px; color: var(--text2); }
+  .seg button.on { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+  /* Stats */
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 24px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; text-align: left; }
+  .tile.on { border-color: var(--fg); }
+  .tile small { display: block; color: var(--mute); font-size: 12px; margin-bottom: 2px; }
+  .tile b { font-size: 26px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .chart-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .chart-h b { font-weight: 600; text-transform: capitalize; }
+  .readout { font-size: 13px; color: var(--text2); min-height: 18px; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+  .chart { position: relative; height: 150px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line); }
+  .chart .grid { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); pointer-events: none; }
+  .chart .grid span { position: absolute; right: 0; top: -16px; font-size: 10px; color: var(--mute); }
+  .col { flex: 1; height: 100%; position: relative; z-index: 1; display: flex; align-items: flex-end; justify-content: center; cursor: default; }
+  .col i { display: block; width: 100%; max-width: 28px; background: var(--fg); border-radius: 4px 4px 0 0; min-height: 2px; }
+  .col.nodata i { background: var(--line); }
+  .col.hl i { background: var(--ok); }
+  .axis { display: flex; gap: 2px; margin-top: 4px; }
+  .axis span { flex: 1; text-align: center; font-size: 10px; color: var(--mute); }
+  .hrow { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .hrow .txt small { margin-top: 2px; }
+  .hrow b.pct { font-variant-numeric: tabular-nums; font-weight: 600; width: 48px; text-align: right; }
+
+  /* Guide */
+  .steps { counter-reset: s; }
+  .step { position: relative; padding: 0 0 18px 36px; font-size: 15px; }
+  .step::before { counter-increment: s; content: counter(s); position: absolute; left: 0; top: 0; width: 24px; height: 24px;
+    border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 13px; font-weight: 600; display: grid; place-items: center; }
+  .step p + p, .step p + .field, .step .field + p { margin-top: 6px; }
+  .step .note { color: var(--mute); font-size: 13px; }
+  .field { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+  .field + .field { margin-top: 6px; }
+  .field small { display: block; color: var(--mute); font-size: 12px; }
+  .field .val { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .copy { flex: none; font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--text2); }
+  .back { color: var(--mute); font-size: 14px; margin-bottom: 12px; }
 
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 4px;
     padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
   .tabs button { padding: 8px 22px; border-radius: 10px; font-size: 14px; color: var(--mute); }
   .tabs button.on { color: var(--fg); background: var(--line); font-weight: 600; }
-  .section { color: var(--mute); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 24px 4px 4px; }
-  .linkbtn { color: var(--mute); font-size: 13px; text-decoration: underline; }
+  .section { color: var(--mute); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 28px 4px 8px; }
+  .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--accent); color: var(--bg);
+    padding: 8px 14px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
 </style>
 </head>
 <body>
@@ -91,40 +147,85 @@
   <button data-tab="plan">Planning</button>
   <button data-tab="habits">Habitudes</button>
 </nav>
+<div class="toast" id="toast"></div>
 
 <script>
-/* ---------- Données ---------- */
+/* ================= Données ================= */
 const KEY = 'journee.v1';
 const S = Object.assign({ tasks: [], habits: [], log: {}, screen: {} }, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 const uid = () => Math.random().toString(36).slice(2, 9);
+const pad = n => String(n).padStart(2, '0');
+function iso(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+const TODAY = () => iso(new Date());
+function shift(s, n) { const d = new Date(s + 'T12:00'); d.setDate(d.getDate() + n); return iso(d); }
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)}h${pad(m % 60)}` : `${m} min`;
+
+// Identifiants Android des apps courantes (pour Automate)
+const PKG = {
+  instagram: 'com.instagram.android', tiktok: 'com.zhiliaoapp.musically', youtube: 'com.google.android.youtube',
+  snapchat: 'com.snapchat.android', facebook: 'com.facebook.katana', clashroyale: 'com.supercell.clashroyale',
+  clashofclans: 'com.supercell.clashofclans', brawlstars: 'com.supercell.brawlstars', twitter: 'com.twitter.android',
+  x: 'com.twitter.android', netflix: 'com.netflix.mediaclient', whatsapp: 'com.whatsapp', reddit: 'com.reddit.frontpage',
+  twitch: 'tv.twitch.android.app', discord: 'com.discord', spotify: 'com.spotify.music', pinterest: 'com.pinterest',
+};
+
+// Migrations : ordre des tâches, date de création des habitudes
+(function migrate() {
+  const byDay = {};
+  S.tasks.forEach(t => (byDay[t.date] ||= []).push(t));
+  Object.values(byDay).forEach(list => {
+    if (list.every(t => typeof t.order === 'number')) return;
+    list.sort((a, b) => (a.time || '99').localeCompare(b.time || '99')).forEach((t, i) => t.order = i);
+  });
+  const firstLog = Object.keys(S.log).sort()[0] || TODAY();
+  S.habits.forEach(h => {
+    h.created ||= firstLog;
+    if (h.type === 'limit' && h.pkg === undefined) h.pkg = PKG[norm(h.app)] || '';
+  });
+  save();
+})();
 
 let tab = localStorage.getItem(KEY + '.tab') || 'plan';
-let day = iso(new Date());
-let habitKind = 'check';
+let hview = 'day';               // day | stats | guide
+let day = TODAY();
+let calOpen = false, calMonth = day.slice(0, 7);
+let statsPeriod = 'week', statsOffset = 0;
+let forceCheck = false;
+let copyBuf = [];
 
-function iso(d) { const z = new Date(d - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 10); }
-function shift(dateStr, n) { const d = new Date(dateStr + 'T12:00'); d.setDate(d.getDate() + n); return iso(d); }
-const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m} min`;
-
-/* ---------- Saisie rapide : "14h sport", "demain 9h30 anglais", "réunion 18:00" ---------- */
+/* ================= Planning ================= */
 function parseTask(raw) {
   let text = ' ' + raw + ' ', date = day, time = '';
-  if (/\s(demain)\s/i.test(text)) { date = shift(iso(new Date()), 1); text = text.replace(/\s(demain)\s/i, ' '); }
-  else if (/\s(aujourd'hui|auj)\s/i.test(text)) { date = iso(new Date()); text = text.replace(/\s(aujourd'hui|auj)\s/i, ' '); }
+  if (/\s(demain)\s/i.test(text)) { date = shift(TODAY(), 1); text = text.replace(/\s(demain)\s/i, ' '); }
+  else if (/\s(aujourd'hui|auj)\s/i.test(text)) { date = TODAY(); text = text.replace(/\s(aujourd'hui|auj)\s/i, ' '); }
   const m = text.match(/\s(?:à\s*)?([01]?\d|2[0-3])\s*(?:h|:)\s*([0-5]\d)?\s/i);
   if (m) { time = `${m[1].padStart(2, '0')}:${m[2] || '00'}`; text = text.replace(m[0], ' '); }
   return { text: text.trim().replace(/\s+/g, ' '), date, time };
 }
-
-/* ---------- Habitudes de temps d'écran ---------- */
-// type 'limit' : { app, limit } -> réussie si temps <= limite, barrée sinon
-function screenFor(date, app) {
-  const d = S.screen[date] || {};
-  return d[norm(app)];
+function parseTime(v) {
+  const m = v.trim().match(/^([01]?\d|2[0-3])\s*(?:h|:)?\s*([0-5]\d)?$/i);
+  return m ? `${m[1].padStart(2, '0')}:${m[2] || '00'}` : null;
 }
+const dayTasks = d => S.tasks.filter(t => t.date === d).sort((a, b) => a.order - b.order);
+
+// Place une tâche dans sa journée : par heure croissante, sans heure tout en bas
+function placeTask(task) {
+  const list = dayTasks(task.date).filter(t => t !== task);
+  let idx;
+  if (!task.time) idx = list.length;
+  else {
+    idx = list.findIndex(t => t.time && t.time > task.time);
+    if (idx === -1) { let last = -1; list.forEach((t, i) => { if (t.time) last = i; }); idx = last + 1; }
+  }
+  list.splice(idx, 0, task);
+  list.forEach((t, i) => t.order = i);
+}
+
+/* ================= Habitudes ================= */
+function screenFor(date, app) { return (S.screen[date] || {})[norm(app)]; }
 function habitState(h, date) {
   if (h.type === 'limit') {
     const used = screenFor(date, h.app);
@@ -134,12 +235,20 @@ function habitState(h, date) {
   return S.log[date]?.[h.id] ? 'done' : 'todo';
 }
 function streak(h) {
-  let n = 0, d = iso(new Date());
-  if (habitState(h, d) !== 'done') d = shift(d, -1); // aujourd'hui pas encore fait ≠ série cassée
-  while (habitState(h, d) === 'done') { n++; d = shift(d, -1); }
+  let n = 0, d = TODAY();
+  if (habitState(h, d) !== 'done') d = shift(d, -1);
+  while (habitState(h, d) === 'done' && d >= h.created) { n++; d = shift(d, -1); }
   return n;
 }
-
+// Comment se lit une nouvelle habitude : "Sport" = à cocher ; "Instagram 45" = limite d'écran
+function parseHabit(v) {
+  const m = v.match(/^(.*?)[\s:<]*(?:max\s*)?(\d+)\s*(min|mn|m|h)?$/i);
+  if (!forceCheck && m && m[1].trim()) {
+    const lim = +m[2] * (/^h$/i.test(m[3] || '') ? 60 : 1), app = m[1].replace(/\s*(moins de|max)\s*$/i, '').trim();
+    return { type: 'limit', app, limit: lim, name: `Moins de ${fmtMin(lim)} sur ${app}`, pkg: PKG[norm(app)] || '' };
+  }
+  return { type: 'check', name: v.trim() };
+}
 function scold(app, used, limit) {
   const r = used / limit, over = used - limit, a = app;
   const lines = r < 1.25 ? [
@@ -152,91 +261,175 @@ function scold(app, used, limit) {
     `${fmtMin(used)} sur ${a}. Plus du double de ta limite. Pose ce téléphone.`,
     `${a} : ${fmtMin(used)}. Tu t'es fait une promesse et tu l'as explosée. Reprends-toi demain.`,
   ];
-  if (/clash/i.test(a) && r >= 1.25) lines.push(`Les tours du roi tiendront sans toi. Tes objectifs, non.`);
-  if (/insta|tiktok|snap|youtube/i.test(a) && r >= 1.25) lines.push(`Le scroll infini ne t'a rien apporté de concret aujourd'hui.`);
+  if (/clash|brawl/i.test(a) && r >= 1.25) lines.push(`Les tours du roi tiendront sans toi. Tes objectifs, non.`);
+  if (/insta|tiktok|snap|youtube|reddit/i.test(a) && r >= 1.25) lines.push(`Le scroll infini ne t'a rien apporté de concret aujourd'hui.`);
   return lines[Math.floor(used + limit) % lines.length];
 }
 
-/* ---------- Import du temps d'écran via l'URL ----------
-   …/index.html#ecran=instagram:52,clash royale:30[,date:2026-12-19]
-   (envoyé par un raccourci iPhone ou une automatisation Android) */
+/* ================= Statistiques ================= */
+// Score d'une journée : habitudes réussies / habitudes comptées.
+// Aujourd'hui : seules les habitudes déjà tranchées comptent. Futur : rien.
+function dayScore(date) {
+  const today = TODAY(); let done = 0, total = 0;
+  if (date > today) return { done, total };
+  for (const h of S.habits) {
+    if (date < h.created) continue;
+    const s = habitState(h, date);
+    if (s === 'unknown') continue;
+    if (date === today && s === 'todo') continue;
+    total++; if (s === 'done') done++;
+  }
+  return { done, total };
+}
+function habitScore(h, from, to) {
+  let done = 0, total = 0;
+  for (let d = from; d <= to; d = shift(d, 1)) {
+    if (d < h.created || d > TODAY()) continue;
+    const s = habitState(h, d);
+    if (s === 'unknown' || (d === TODAY() && s === 'todo')) continue;
+    total++; if (s === 'done') done++;
+  }
+  return { done, total };
+}
+function periodRange(period, offset) {
+  const t = new Date(TODAY() + 'T12:00');
+  if (period === 'week') {
+    const mon = new Date(t); mon.setDate(t.getDate() - (t.getDay() + 6) % 7 + offset * 7);
+    const from = iso(mon); return { from, to: shift(from, 6) };
+  }
+  if (period === 'month') {
+    const a = new Date(t.getFullYear(), t.getMonth() + offset, 1), b = new Date(t.getFullYear(), t.getMonth() + offset + 1, 0);
+    return { from: iso(a), to: iso(b) };
+  }
+  const y = t.getFullYear() + offset; return { from: `${y}-01-01`, to: `${y}-12-31` };
+}
+function periodBuckets(period, from, to) {
+  const out = [];
+  if (period === 'year') {
+    const y = +from.slice(0, 4);
+    for (let m = 0; m < 12; m++) {
+      const a = iso(new Date(y, m, 1)), b = iso(new Date(y, m + 1, 0));
+      let done = 0, total = 0;
+      for (let d = a; d <= b; d = shift(d, 1)) { const s = dayScore(d); done += s.done; total += s.total; }
+      out.push({ label: new Date(y, m, 1).toLocaleDateString('fr-FR', { month: 'narrow' }),
+        long: new Date(y, m, 1).toLocaleDateString('fr-FR', { month: 'long' }), done, total });
+    }
+    return out;
+  }
+  for (let d = from; d <= to; d = shift(d, 1)) {
+    const s = dayScore(d), dt = new Date(d + 'T12:00');
+    out.push({ label: period === 'week' ? dt.toLocaleDateString('fr-FR', { weekday: 'narrow' })
+        : (dt.getDate() === 1 || dt.getDate() % 5 === 0 ? dt.getDate() : ''),
+      long: dt.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }), ...s, date: d });
+  }
+  return out;
+}
+function rangeScore(from, to) {
+  let done = 0, total = 0;
+  for (let d = from; d <= to; d = shift(d, 1)) { const s = dayScore(d); done += s.done; total += s.total; }
+  return { done, total };
+}
+const pct = s => s.total ? Math.round(s.done / s.total * 100) : null;
+const pctTxt = s => pct(s) == null ? '—' : pct(s) + ' %';
+
+/* ================= Import du temps d'écran (lien envoyé par Automate) ================= */
+// …/journee/#ecran=instagram:3120s,clashroyale:900s   (s = secondes, sinon minutes)
 function importFromHash() {
   const m = location.hash.match(/ecran=([^&]+)/);
   if (!m) return;
-  let date = iso(new Date()); const vals = {};
+  let date = TODAY(); const vals = {};
   decodeURIComponent(m[1]).split(/[,;]/).forEach(p => {
-    const [k, v] = p.split(/[:=]/).map(x => x && x.trim());
-    if (!k || v == null) return;
+    const [k, v = ''] = p.split(/[:=]/).map(x => x.trim());
+    if (!k) return;
     if (k === 'date') { date = v; return; }
-    const n = parseFloat(v); if (isNaN(n)) return;
-    vals[norm(k)] = Math.round(/s$/i.test(v) ? n / 60 : n); // "3120s" = secondes, sinon minutes
+    const n = parseFloat(v);
+    vals[norm(k)] = isNaN(n) ? 0 : Math.round(/s$/i.test(v) ? n / 60 : n); // valeur vide = app pas utilisée
   });
   S.screen[date] = Object.assign(S.screen[date] || {}, vals);
-  save(); history.replaceState(null, '', location.pathname); day = date; tab = 'habits';
+  save(); history.replaceState(null, '', location.pathname); day = date; tab = 'habits'; hview = 'day';
 }
 
-/* ---------- Rendu ---------- */
+/* ================= Rendu ================= */
 const app = document.getElementById('app');
+const ICON_CAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+const ICON_GRIP = '<svg viewBox="0 0 14 14" fill="currentColor"><circle cx="4" cy="3" r="1.3"/><circle cx="10" cy="3" r="1.3"/><circle cx="4" cy="7" r="1.3"/><circle cx="10" cy="7" r="1.3"/><circle cx="4" cy="11" r="1.3"/><circle cx="10" cy="11" r="1.3"/></svg>';
 
 function dayTitle() {
-  const t = iso(new Date());
+  const t = TODAY();
   if (day === t) return "Aujourd'hui";
   if (day === shift(t, 1)) return 'Demain';
   if (day === shift(t, -1)) return 'Hier';
   return new Date(day + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
 }
+function calendarHTML() {
+  const [y, m] = calMonth.split('-').map(Number);
+  const first = new Date(y, m - 1, 1), start = (first.getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+  const withTasks = new Set(S.tasks.filter(t => !t.done).map(t => t.date)), today = TODAY();
+  let cells = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(d => `<span>${d}</span>`).join('') + '<span></span>'.repeat(start);
+  for (let d = 1; d <= n; d++) {
+    const ds = `${y}-${pad(m)}-${pad(d)}`;
+    cells += `<button data-act="pick" data-d="${ds}" class="${ds === today ? 'today' : ''} ${ds === day ? 'sel' : ''} ${withTasks.has(ds) ? 'has' : ''}">${d}</button>`;
+  }
+  return `<div class="cal"><div class="cal-h">
+      <button class="ib" data-act="calprev" title="Mois précédent">‹</button>
+      <b>${first.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</b>
+      <button class="ib" data-act="calnext" title="Mois suivant">›</button></div>
+    <div class="cal-g">${cells}</div></div>`;
+}
 function head() {
-  const long = new Date(day + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const long = new Date(day + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: day.slice(0, 4) !== TODAY().slice(0, 4) ? 'numeric' : undefined });
   return `<header><h1>${dayTitle()}</h1><div class="nav">
-      <button data-act="prev" title="Jour précédent">‹</button>
-      <button data-act="today" title="Aujourd'hui">•</button>
-      <button data-act="next" title="Jour suivant">›</button></div></header>
-    <p class="sub">${long}</p>`;
+      ${day !== TODAY() ? `<button class="pill" data-act="today">Aujourd'hui</button>` : ''}
+      <button class="ib ${calOpen ? 'on' : ''}" data-act="cal" title="Calendrier">${ICON_CAL}</button>
+      <button class="ib" data-act="prev" title="Jour précédent">‹</button>
+      <button class="ib" data-act="next" title="Jour suivant">›</button></div></header>
+    <p class="sub">${long}</p>${calOpen ? calendarHTML() : ''}`;
 }
 
 function renderPlan() {
-  const list = S.tasks.filter(t => t.date === day)
-    .sort((a, b) => (a.time || '99') .localeCompare(b.time || '99'));
-  const nowHM = new Date().toTimeString().slice(0, 5), isToday = day === iso(new Date());
-  const nextIdx = isToday ? list.findIndex(t => !t.done && t.time && t.time >= nowHM) : -1;
+  const list = dayTasks(day);
+  const nowHM = new Date().toTimeString().slice(0, 5), isToday = day === TODAY();
+  const next = isToday ? list.filter(t => !t.done && t.time && t.time >= nowHM).sort((a, b) => a.time.localeCompare(b.time))[0] : null;
   app.innerHTML = head() + `
     <form class="add" id="f"><span>+</span><input id="in" placeholder="14h sport, demain 9h30 anglais…" autocomplete="off" enterkeyhint="done"></form>
-    <p class="hint">Tape l'heure n'importe où dans la phrase. « demain » pour le jour suivant.</p>
-    <ul>${list.map((t, i) => `
-      <li class="row ${t.done ? 'done' : ''} ${i === nextIdx ? 'now' : ''}">
+    <p class="hint">L'heure n'importe où dans la phrase. Rangé par heure, puis glisse ⠿ pour réordonner. Touche l'heure pour la changer.</p>
+    <ul id="list">${list.map(t => `
+      <li class="row ${t.done ? 'done' : ''} ${t === next ? 'now' : ''}" data-id="${t.id}">
         <button class="check" data-act="task" data-id="${t.id}">✓</button>
-        <span class="time">${t.time || '—'}</span>
+        <button class="time" data-act="settime" data-id="${t.id}">${t.time || '—'}</button>
         <span class="txt"><b>${esc(t.text)}</b></span>
         <button class="del" data-act="deltask" data-id="${t.id}" title="Supprimer">×</button>
+        <span class="handle" title="Déplacer">${ICON_GRIP}</span>
       </li>`).join('')}</ul>
     ${list.length ? '' : '<p class="empty">Rien de prévu. Ajoute ta première tâche.</p>'}`;
   document.getElementById('f').onsubmit = e => {
     e.preventDefault();
     const v = document.getElementById('in').value.trim(); if (!v) return;
     const t = parseTask(v); if (!t.text) return;
-    S.tasks.push({ id: uid(), done: false, ...t }); save();
-    if (t.date !== day) day = t.date;
+    const task = { id: uid(), done: false, ...t }; S.tasks.push(task); placeTask(task); save();
+    if (t.date !== day) { day = t.date; toast('Ajouté au ' + new Date(day + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })); }
     render(); document.getElementById('in').focus();
   };
 }
 
-function renderHabits() {
+function renderHabitsDay() {
   const states = S.habits.map(h => habitState(h, day));
   const fails = S.habits.filter((h, i) => states[i] === 'fail');
-  app.innerHTML = head() + `
+  const limits = S.habits.filter(h => h.type === 'limit');
+  return `
     ${S.habits.length ? `<div class="progress">${states.map(s => `<i class="${s === 'done' ? 'on' : s === 'fail' ? 'off' : ''}"></i>`).join('')}</div>` : ''}
     ${fails.length ? `<div class="scold"><b>On doit parler de ton temps d'écran.</b>${fails.map(h =>
         `<p>${esc(scold(h.app, screenFor(day, h.app), h.limit))}</p>`).join('')}</div>` : ''}
     <ul>${S.habits.map((h, i) => {
       const s = states[i], st = streak(h);
       if (h.type === 'limit') {
-        const used = screenFor(day, h.app), pct = used == null ? 0 : Math.min(100, used / h.limit * 100);
+        const used = screenFor(day, h.app), p = used == null ? 0 : Math.min(100, used / h.limit * 100);
         return `<li class="row ${s}">
           <span class="check">${s === 'fail' ? '✕' : '✓'}</span>
           <span class="txt"><b>${esc(h.name)}</b>
             <small>${used == null ? `en attente du temps d'écran` : `${fmtMin(used)} / ${fmtMin(h.limit)}`}</small>
-            <div class="bar"><i style="width:${pct}%"></i></div></span>
-          <button class="min" data-act="setmin" data-id="${h.id}" title="Saisir le temps">${used == null ? '+ min' : 'modifier'}</button>
+            <div class="bar"><i style="width:${p}%"></i></div></span>
+          <button class="min" data-act="setmin" data-id="${h.id}">${used == null ? '+ min' : 'modifier'}</button>
           ${st ? `<span class="streak">🔥${st}</span>` : ''}
           <button class="del" data-act="delhabit" data-id="${h.id}" title="Supprimer">×</button></li>`;
       }
@@ -248,71 +441,253 @@ function renderHabits() {
     }).join('')}</ul>
     ${S.habits.length ? '' : '<p class="empty">Ajoute les habitudes que tu veux tenir chaque jour.</p>'}
     <p class="section">Nouvelle habitude</p>
-    <div class="toggle">
-      <button data-act="kind" data-k="check" class="${habitKind === 'check' ? 'on' : ''}">À cocher</button>
-      <button data-act="kind" data-k="limit" class="${habitKind === 'limit' ? 'on' : ''}">Limite d'écran</button>
-    </div>
     <form class="add" id="f"><span>+</span><input id="in" autocomplete="off" enterkeyhint="done"
-      placeholder="${habitKind === 'check' ? 'Sport, anglais, devoirs, sortir…' : 'Instagram 45, Clash Royale 30…'}"></form>
-    <p class="hint">${habitKind === 'check' ? 'Coche-la chaque jour.' : "Nom de l'app + minutes max par jour. Barrée automatiquement si tu dépasses."}</p>
-    <p class="section">Temps d'écran</p>
-    <p class="hint">Synchronisé depuis ton téléphone via un raccourci (voir README), ou saisi à la main avec « + min ».
-      <button class="linkbtn" data-act="copylink">Copier le lien d'import</button></p>`;
+      placeholder="Sport, Anglais… ou Instagram 45"></form>
+    <p class="preview" id="pv">Un nom seul = à cocher. Un nom d'app + des minutes = limite d'écran.</p>
+    ${limits.length ? `<p class="section">Temps d'écran</p>
+      <p class="hint">Rempli automatiquement par Automate chaque soir. <button class="linkbtn" data-act="guide">Comment connecter mon téléphone</button></p>` : ''}`;
+}
 
+function renderStats() {
+  const W = periodRange('week', 0), M = periodRange('month', 0), Y = periodRange('year', 0);
+  const r = periodRange(statsPeriod, statsOffset), buckets = periodBuckets(statsPeriod, r.from, r.to), total = rangeScore(r.from, r.to);
+  const fromD = new Date(r.from + 'T12:00'), toD = new Date(r.to + 'T12:00');
+  const title = statsPeriod === 'week' ? `${fromD.getDate()} ${fromD.toLocaleDateString('fr-FR', { month: 'short' })} – ${toD.getDate()} ${toD.toLocaleDateString('fr-FR', { month: 'short' })}`
+    : statsPeriod === 'month' ? fromD.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }) : r.from.slice(0, 4);
+  const tile = (p, label, s) => `<button class="tile ${statsPeriod === p ? 'on' : ''}" data-act="period" data-p="${p}"><small>${label}</small><b>${pctTxt(s)}</b></button>`;
+  window._buckets = buckets;
+  if (!S.habits.length) return '<p class="empty">Crée des habitudes pour voir tes statistiques.</p>';
+  return `
+    <div class="tiles">${tile('week', 'Cette semaine', rangeScore(W.from, W.to))}${tile('month', 'Ce mois-ci', rangeScore(M.from, M.to))}${tile('year', 'Cette année', rangeScore(Y.from, Y.to))}</div>
+    <div class="chart-h"><button class="ib" data-act="sprev" title="Période précédente">‹</button>
+      <b>${title} · ${pctTxt(total)}</b>
+      <button class="ib" data-act="snext" title="Période suivante" ${statsOffset >= 0 ? 'disabled style="opacity:.3"' : ''}>›</button></div>
+    <p class="readout" id="ro">${total.total ? `${total.done} habitudes tenues sur ${total.total}` : 'Pas encore de données sur cette période'}</p>
+    <div class="chart" id="chart">
+      <div class="grid" style="bottom:50%"><span>50 %</span></div><div class="grid" style="bottom:100%"><span>100 %</span></div>
+      ${buckets.map((b, i) => {
+        const p = pct(b);
+        return `<div class="col ${p == null ? 'nodata' : ''}" data-i="${i}"><i style="height:${p == null ? 2 : Math.max(2, p)}%"></i></div>`;
+      }).join('')}</div>
+    <div class="axis">${buckets.map(b => `<span>${b.label}</span>`).join('')}</div>
+    <p class="section">Par habitude</p>
+    ${S.habits.map(h => {
+      const s = habitScore(h, r.from, r.to), p = pct(s);
+      return `<div class="hrow"><span class="txt">${esc(h.name)}
+          <small>${s.total ? `${s.done} / ${s.total} jours` : 'pas de données'}</small>
+          <div class="bar"><i style="width:${p || 0}%"></i></div></span><b class="pct">${pctTxt(s)}</b></div>`;
+    }).join('')}`;
+}
+
+function renderGuide() {
+  const base = location.origin + location.pathname;
+  const limits = S.habits.filter(h => h.type === 'limit');
+  copyBuf = [];
+  const copyField = (label, value, note = '') => {
+    copyBuf.push(value);
+    return `<div class="field"><small>${label}</small><div class="val"><code>${esc(value)}</code>
+      <button class="copy" data-act="copy" data-i="${copyBuf.length - 1}">Copier</button></div>${note ? `<small>${note}</small>` : ''}</div>`;
+  };
+  const varName = h => 't_' + norm(h.app);
+  const uri = '"' + base + '#ecran=' + limits.map(h => `${norm(h.app)}:{${varName(h)}}s`).join(',') + '"';
+  return `
+    <button class="back" data-act="backday">‹ Retour</button>
+    <h1 style="font-size:24px">Connecter Automate</h1>
+    <p class="hint" style="margin-top:6px">À faire une seule fois, sur ton téléphone Android, environ 10 minutes. Ensuite, chaque soir à 22h, Automate lit ton temps d'écran et l'envoie ici tout seul.</p>
+    ${!limits.length ? `<p class="scold">Crée d'abord au moins une limite d'écran (ex. « Instagram 45 ») dans l'onglet Habitudes, puis reviens ici : les valeurs à copier s'afficheront.</p>` : ''}
+
+    <h2>Avant de commencer</h2>
+    <div class="steps">
+      <div class="step"><p>Ouvre cette page dans <b>Chrome</b> sur ton téléphone, puis menu <b>⋮</b> → <b>Ajouter à l'écran d'accueil</b>.</p>
+        <p class="note">Les valeurs ci-dessous sont faites pour être copiées depuis le téléphone.</p></div>
+      <div class="step"><p>Installe <b>Automate</b> (éditeur LlamaLab, icône à engrenages) depuis le Play Store, ouvre-la et accepte les écrans d'accueil.</p></div>
+    </div>
+
+    <h2>Créer le flow</h2>
+    <div class="steps" style="counter-reset:s 2">
+      <div class="step"><p>Dans Automate, touche le bouton <b>+</b> en bas à droite pour créer un nouveau flow. Un bloc <b>Flow beginning</b> est déjà présent : c'est le départ.</p></div>
+
+      <div class="step"><p><b>Ajouter l'heure.</b> Touche le <b>+</b> en haut (ajouter un bloc) → catégorie <b>Date &amp; time</b> → <b>Time await</b>. Touche le bloc pour l'ouvrir et règle :</p>
+        <div class="field"><small>Time of day</small>22:00</div>
+        <p class="note">Laisse tous les autres champs vides. Valide avec ✓ (ou Done).</p>
+        <p><b>Relier :</b> fais glisser le petit rond <b>OK</b> sous « Flow beginning » jusque sur « Time await ».</p></div>
+
+      ${limits.map((h, i) => `
+      <div class="step"><p><b>Lire le temps sur ${esc(h.app)}.</b> <b>+</b> → catégorie <b>Apps</b> → <b>App usage</b>. Ouvre-le et remplis :</p>
+        ${copyField('Minimum timestamp : touche d\'abord l\'icône fx du champ, puis colle', 'timeMerge(Now, 0)', 'minuit aujourd\'hui')}
+        ${copyField('Maximum timestamp : touche fx, puis colle', 'Now', 'maintenant')}
+        ${h.pkg ? copyField('Package (sans fx)', h.pkg)
+          : `<div class="field"><small>Package</small>Identifiant inconnu pour « ${esc(h.app)} ». Touche le champ Package et choisis l'app dans la liste, ou <button class="linkbtn" data-act="setpkg" data-id="${h.id}">saisis-le ici</button> (il se trouve dans le lien de sa page Play Store, après <code>id=</code>).</div>`}
+        ${copyField('Usage duration (tout en bas, section Output variables)', varName(h))}
+        <p class="note">Laisse Interval et Statistic par défaut.</p>
+        <p><b>Relier :</b> la sortie de « ${i === 0 ? 'Time await' : 'App usage ' + esc(limits[i - 1].app)} » → ce bloc.</p></div>`).join('')}
+
+      <div class="step"><p><b>Ouvrir l'app avec les résultats.</b> <b>+</b> → catégorie <b>Apps</b> → <b>App start</b>. Ouvre-le et remplis :</p>
+        <div class="field"><small>Action</small>View</div>
+        ${limits.length ? copyField('Data URI : touche fx, puis colle (avec les guillemets)', uri) : ''}
+        <p class="note">Laisse le reste vide.</p>
+        <p><b>Relier :</b> la sortie du dernier « App usage » → « App start ».</p></div>
+
+      <div class="step"><p><b>Boucler pour chaque jour :</b> fais glisser la sortie <b>OK</b> de « App start » jusque sur « Time await ».</p>
+        <p class="note">La chaîne finale : Flow beginning → Time await → App usage${limits.length > 1 ? ' (×' + limits.length + ')' : ''} → App start → retour à Time await.</p></div>
+
+      <div class="step"><p>Touche <b>✓</b> / la disquette en haut pour <b>enregistrer</b>. Donne-lui un nom (ex. « Journée »).</p></div>
+
+      <div class="step"><p>Touche <b>Start</b>. Android va demander l'<b>accès aux données d'utilisation</b> pour Automate : active-le.</p>
+        <p class="note">Si rien n'est demandé : Paramètres Android → Applications → Accès spécial → Accès aux données d'utilisation → Automate → Autoriser. Pense aussi à mettre Automate en batterie « Sans restriction », sinon Android risque de l'arrêter la nuit.</p></div>
+    </div>
+
+    <h2>Tester tout de suite</h2>
+    <div class="steps" style="counter-reset:s ${limits.length + 8}">
+      <div class="step"><p>Arrête le flow (<b>Stop</b>), ouvre « Time await » et mets une heure <b>2 minutes plus tard</b> que maintenant. Relance avec <b>Start</b>.</p></div>
+      <div class="step"><p>À l'heure dite, cette app s'ouvre toute seule sur Habitudes avec tes minutes. Si tu as dépassé une limite, elle est barrée en rouge.</p></div>
+      <div class="step"><p>Remets <b>22:00</b> dans Time await, enregistre, relance. C'est fini.</p></div>
+    </div>
+
+    <h2>Si ça ne marche pas</h2>
+    <p class="hint" style="font-size:13px">• « en attente du temps d'écran » reste affiché : vérifie l'accès aux données d'utilisation et que le nom de variable est identique dans App usage et dans Data URI.<br>
+      • Le navigateur s'ouvre au lieu de l'app : normal sur certains téléphones, les données arrivent quand même (même stockage que Chrome).<br>
+      • Tu ajoutes une nouvelle limite d'écran plus tard : reviens sur cette page, ajoute un bloc App usage de plus et recopie le nouveau Data URI.<br>
+      • Pour être grondé plusieurs fois par jour : remplace Time await par <b>Delay</b> (catégorie Flow), durée 1 heure.</p>`;
+}
+
+function renderHabits() {
+  if (hview === 'guide') { app.innerHTML = renderGuide(); return; }
+  const seg = `<div class="seg"><button data-act="hv" data-v="day" class="${hview === 'day' ? 'on' : ''}">Jour</button>
+    <button data-act="hv" data-v="stats" class="${hview === 'stats' ? 'on' : ''}">Statistiques</button></div>`;
+  if (hview === 'stats') {
+    app.innerHTML = `<header><h1>Statistiques</h1></header>` + seg + renderStats();
+    bindChart(); return;
+  }
+  app.innerHTML = head() + seg + renderHabitsDay();
+  const input = document.getElementById('in'), pv = document.getElementById('pv');
+  input.oninput = () => {
+    const v = input.value.trim();
+    if (!v) { forceCheck = false; pv.innerHTML = 'Un nom seul = à cocher. Un nom d\'app + des minutes = limite d\'écran.'; return; }
+    const h = parseHabit(v);
+    pv.innerHTML = h.type === 'limit'
+      ? `→ Limite d'écran : <b>${fmtMin(h.limit)} max</b> sur ${esc(h.app)}. <button type="button" class="linkbtn" data-act="forcecheck">Non, c'est à cocher</button>`
+      : `→ Habitude à cocher chaque jour${forceCheck ? ` <button type="button" class="linkbtn" data-act="forcelimit">C'est une limite d'écran</button>` : ''}`;
+  };
   document.getElementById('f').onsubmit = e => {
     e.preventDefault();
-    const v = document.getElementById('in').value.trim(); if (!v) return;
-    if (habitKind === 'limit') {
-      const m = v.match(/^(.*?)[\s:]*(\d+)\s*(min|m|h)?$/i);
-      if (!m || !m[1]) { alert('Format : « Instagram 45 » (minutes)'); return; }
-      const lim = +m[2] * (/h/i.test(m[3] || '') ? 60 : 1), name = m[1].trim();
-      S.habits.push({ id: uid(), type: 'limit', app: name, limit: lim, name: `Moins de ${fmtMin(lim)} sur ${name}` });
-    } else S.habits.push({ id: uid(), type: 'check', name: v });
-    save(); render(); document.getElementById('in').focus();
+    const v = input.value.trim(); if (!v) return;
+    S.habits.push({ id: uid(), created: TODAY(), ...parseHabit(v) });
+    forceCheck = false; save(); render(); document.getElementById('in').focus();
   };
+}
+
+function bindChart() {
+  const chart = document.getElementById('chart'), ro = document.getElementById('ro'); if (!chart) return;
+  const def = ro.textContent;
+  const show = e => {
+    const col = e.target.closest('.col');
+    chart.querySelectorAll('.col.hl').forEach(c => c.classList.remove('hl'));
+    if (!col) { ro.textContent = def; return; }
+    col.classList.add('hl');
+    const b = window._buckets[+col.dataset.i];
+    ro.textContent = `${b.long} : ` + (b.total ? `${pct(b)} % (${b.done}/${b.total})` : 'pas de données');
+  };
+  chart.addEventListener('pointermove', show); chart.addEventListener('pointerdown', show);
+  chart.addEventListener('pointerleave', () => { chart.querySelectorAll('.col.hl').forEach(c => c.classList.remove('hl')); ro.textContent = def; });
 }
 
 function render() {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   tab === 'plan' ? renderPlan() : renderHabits();
 }
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 1800); }
+function goDay(d) { day = d; calMonth = d.slice(0, 7); }
 
-/* ---------- Actions ---------- */
+/* ================= Actions ================= */
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act],[data-tab]'); if (!b) return;
-  if (b.dataset.tab) { tab = b.dataset.tab; localStorage.setItem(KEY + '.tab', tab); return render(); }
+  if (b.dataset.tab) { tab = b.dataset.tab; if (tab === 'habits' && hview === 'guide') hview = 'day'; localStorage.setItem(KEY + '.tab', tab); return render(); }
   const id = b.dataset.id;
   switch (b.dataset.act) {
-    case 'prev': day = shift(day, -1); break;
-    case 'next': day = shift(day, 1); break;
-    case 'today': day = iso(new Date()); break;
+    case 'prev': goDay(shift(day, -1)); break;
+    case 'next': goDay(shift(day, 1)); break;
+    case 'today': goDay(TODAY()); break;
+    case 'cal': calOpen = !calOpen; calMonth = day.slice(0, 7); break;
+    case 'calprev': case 'calnext': {
+      const [y, m] = calMonth.split('-').map(Number), d = new Date(y, m - 1 + (b.dataset.act === 'calnext' ? 1 : -1), 1);
+      calMonth = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; break;
+    }
+    case 'pick': goDay(b.dataset.d); calOpen = false; break;
     case 'task': { const t = S.tasks.find(t => t.id === id); t.done = !t.done; break; }
-    case 'deltask': S.tasks = S.tasks.filter(t => t.id !== id); break;
+    case 'deltask': S.tasks = S.tasks.filter(t => t.id !== id); dayTasks(day).forEach((t, i) => t.order = i); break;
+    case 'settime': {
+      const t = S.tasks.find(t => t.id === id);
+      const v = prompt('Heure (ex. 14h30). Vide = sans heure.', t.time.replace(':', 'h')); if (v === null) return;
+      if (v.trim() === '') t.time = ''; else { const p = parseTime(v); if (!p) return toast('Heure non reconnue'); t.time = p; }
+      placeTask(t); break;
+    }
     case 'habit': { const l = S.log[day] ||= {}; l[id] ? delete l[id] : (l[id] = true); break; }
-    case 'delhabit': if (!confirm('Supprimer cette habitude ?')) return; S.habits = S.habits.filter(h => h.id !== id); break;
-    case 'kind': habitKind = b.dataset.k; break;
+    case 'delhabit': if (!confirm('Supprimer cette habitude et son historique ?')) return; S.habits = S.habits.filter(h => h.id !== id); break;
     case 'setmin': {
       const h = S.habits.find(h => h.id === id);
-      const v = prompt(`Temps passé sur ${h.app} (minutes) :`, screenFor(day, h.app) ?? '');
-      if (v === null) return;
+      const v = prompt(`Temps passé sur ${h.app} (minutes) :`, screenFor(day, h.app) ?? ''); if (v === null) return;
       const d = S.screen[day] ||= {};
       v.trim() === '' ? delete d[norm(h.app)] : (d[norm(h.app)] = Math.max(0, parseInt(v) || 0));
       break;
     }
-    case 'copylink': {
-      const apps = S.habits.filter(h => h.type === 'limit').map(h => `${h.app}:MINUTES`).join(',') || 'instagram:MINUTES';
-      const url = location.origin + location.pathname + '#ecran=' + apps;
-      navigator.clipboard?.writeText(url); alert('Lien copié :\n' + url); return;
+    case 'setpkg': {
+      const h = S.habits.find(h => h.id === id);
+      const v = prompt(`Identifiant Android de ${h.app} (ex. com.exemple.app) :`, h.pkg || ''); if (v === null) return;
+      h.pkg = v.trim(); break;
     }
+    case 'forcecheck': case 'forcelimit': {
+      forceCheck = b.dataset.act === 'forcecheck';
+      const i = document.getElementById('in'); i.dispatchEvent(new Event('input')); i.focus(); return;
+    }
+    case 'hv': hview = b.dataset.v; statsOffset = 0; break;
+    case 'guide': hview = 'guide'; render(); scrollTo(0, 0); return;
+    case 'backday': hview = 'day'; break;
+    case 'period': statsPeriod = b.dataset.p; statsOffset = 0; break;
+    case 'sprev': statsOffset--; break;
+    case 'snext': if (statsOffset < 0) statsOffset++; break;
+    case 'copy': navigator.clipboard?.writeText(copyBuf[+b.dataset.i]).then(() => toast('Copié'), () => toast('Copie impossible')); return;
   }
   save(); render();
 });
 
+/* ---------- Glisser-déposer des tâches (souris et doigt) ---------- */
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('.handle'); if (!h) return;
+  e.preventDefault();
+  const li = h.closest('li'), rows = [...li.parentNode.children], from = rows.indexOf(li);
+  drag = { li, rows, from, to: from, y0: e.clientY, rects: rows.map(r => r.getBoundingClientRect()) };
+  li.classList.add('dragging'); h.setPointerCapture(e.pointerId);
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const { li, rows, from, rects } = drag, dy = e.clientY - drag.y0;
+  li.style.transform = `translateY(${dy}px)`;
+  const center = rects[from].top + rects[from].height / 2 + dy;
+  const to = rows.filter((r, i) => i !== from && rects[i].top + rects[i].height / 2 < center).length;
+  drag.to = to;
+  const hgt = rects[from].height;
+  rows.forEach((r, i) => {
+    if (i === from) return;
+    r.style.transform = from < to && i > from && i <= to ? `translateY(${-hgt}px)` : to < from && i >= to && i < from ? `translateY(${hgt}px)` : '';
+  });
+});
+const endDrag = () => {
+  if (!drag) return;
+  const { rows, from, to } = drag; drag = null;
+  const ids = rows.map(r => r.dataset.id); const [m] = ids.splice(from, 1); ids.splice(to, 0, m);
+  ids.forEach((id, i) => S.tasks.find(t => t.id === id).order = i);
+  save(); render();
+};
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+
 window.addEventListener('hashchange', () => { importFromHash(); render(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !drag) render(); });
 importFromHash();
 render();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
