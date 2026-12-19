@@ -172,6 +172,40 @@ const PKG = {
   twitch: 'tv.twitch.android.app', discord: 'com.discord', spotify: 'com.spotify.music', pinterest: 'com.pinterest',
 };
 
+const NICE = { 'com.instagram.android': 'Instagram', 'com.zhiliaoapp.musically': 'TikTok', 'com.google.android.youtube': 'YouTube',
+  'com.snapchat.android': 'Snapchat', 'com.facebook.katana': 'Facebook', 'com.supercell.clashroyale': 'Clash Royale',
+  'com.supercell.clashofclans': 'Clash of Clans', 'com.supercell.brawlstars': 'Brawl Stars', 'com.twitter.android': 'X',
+  'com.netflix.mediaclient': 'Netflix', 'com.whatsapp': 'WhatsApp', 'com.reddit.frontpage': 'Reddit', 'tv.twitch.android.app': 'Twitch',
+  'com.discord': 'Discord', 'com.spotify.music': 'Spotify', 'com.pinterest': 'Pinterest', 'com.android.chrome': 'Chrome',
+  'com.google.android.gm': 'Gmail', 'com.google.android.apps.maps': 'Maps', 'com.sec.android.app.camera': 'Appareil photo',
+  'com.samsung.android.messaging': 'Messages', 'com.google.android.apps.messaging': 'Messages', 'org.telegram.messenger': 'Telegram',
+  'com.amazon.avod.thirdpartyclient': 'Prime Video', 'com.disney.disneyplus': 'Disney+', 'com.linkedin.android': 'LinkedIn' };
+// Nom lisible d'une app à partir de son identifiant Android
+function appLabel(pkg) {
+  if (NICE[pkg]) return NICE[pkg];
+  const parts = pkg.split('.').filter(x => !/^(com|org|net|tv|io|android|app|apps|mobile|google|sec|samsung|client|free|lite)$/.test(x));
+  const w = parts[parts.length - 1] || pkg.split('.').pop();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+const isSystem = p => /launcher|systemui|llamalab|inputmethod|honeyboard|\.home$|permissioncontroller|packageinstaller/.test(p);
+// Apps vues dans le temps d'écran importé (14 derniers jours), triées par temps
+function seenApps(days = 14) {
+  const tot = {};
+  for (let i = 0; i < days; i++) {
+    const d = S.screen[shift(TODAY(), -i)] || {};
+    for (const k in d) if (k.includes('.') && !isSystem(k)) tot[k] = (tot[k] || 0) + d[k];
+  }
+  return Object.entries(tot).map(([pkg, m]) => ({ pkg, m })).sort((a, b) => b.m - a.m);
+}
+// Retrouve l'app Android correspondant à un nom tapé ("Insta" -> com.instagram.android)
+function guessPkg(app) {
+  const n = norm(app); if (!n) return '';
+  if (PKG[n]) return PKG[n];
+  for (const [k, p] of Object.entries(PKG)) if (k.length > 2 && n.length > 2 && (k.startsWith(n) || n.startsWith(k))) return p;
+  const hit = seenApps(60).find(a => norm(appLabel(a.pkg)).startsWith(n) || n.startsWith(norm(appLabel(a.pkg))));
+  return hit ? hit.pkg : '';
+}
+
 // Migrations : ordre des tâches, date de création des habitudes
 (function migrate() {
   const byDay = {};
@@ -183,7 +217,7 @@ const PKG = {
   const firstLog = Object.keys(S.log).sort()[0] || TODAY();
   S.habits.forEach(h => {
     h.created ||= firstLog;
-    if (h.type === 'limit' && h.pkg === undefined) h.pkg = PKG[norm(h.app)] || '';
+    if (h.type === 'limit' && !h.pkg) h.pkg = guessPkg(h.app);
   });
   save();
 })();
@@ -195,6 +229,7 @@ let calOpen = false, calMonth = day.slice(0, 7);
 let statsPeriod = 'week', statsOffset = 0;
 let forceCheck = false;
 let copyBuf = [];
+let showAllApps = false, pickFor = null;
 
 /* ================= Planning ================= */
 function parseTask(raw) {
@@ -225,10 +260,11 @@ function placeTask(task) {
 }
 
 /* ================= Habitudes ================= */
-function screenFor(date, app) { return (S.screen[date] || {})[norm(app)]; }
+const hKey = h => h.pkg || norm(h.app);
+function screenFor(date, h) { const d = S.screen[date] || {}; return d[hKey(h)] ?? (h.pkg ? d[norm(h.app)] : undefined); }
 function habitState(h, date) {
   if (h.type === 'limit') {
-    const used = screenFor(date, h.app);
+    const used = screenFor(date, h);
     if (used == null) return 'unknown';
     return used <= h.limit ? 'done' : 'fail';
   }
@@ -245,7 +281,7 @@ function parseHabit(v) {
   const m = v.match(/^(.*?)[\s:<]*(?:max\s*)?(\d+)\s*(min|mn|m|h)?$/i);
   if (!forceCheck && m && m[1].trim()) {
     const lim = +m[2] * (/^h$/i.test(m[3] || '') ? 60 : 1), app = m[1].replace(/\s*(moins de|max)\s*$/i, '').trim();
-    return { type: 'limit', app, limit: lim, name: `Moins de ${fmtMin(lim)} sur ${app}`, pkg: PKG[norm(app)] || '' };
+    return { type: 'limit', app, limit: lim, name: `Moins de ${fmtMin(lim)} sur ${app}`, pkg: guessPkg(app) };
   }
   return { type: 'check', name: v.trim() };
 }
@@ -343,9 +379,10 @@ function importFromHash() {
     if (!k) return;
     if (k === 'date') { date = v; return; }
     const n = parseFloat(v);
-    vals[norm(k)] = isNaN(n) ? 0 : Math.round(/s$/i.test(v) ? n / 60 : n); // valeur vide = app pas utilisée
+    vals[k.includes('.') ? k.toLowerCase() : norm(k)] = isNaN(n) ? 0 : Math.round(/s$/i.test(v) ? n / 60 : n); // valeur vide = app pas utilisée
   });
   S.screen[date] = Object.assign(S.screen[date] || {}, vals);
+  S.habits.forEach(h => { if (h.type === 'limit' && !h.pkg) h.pkg = guessPkg(h.app); });
   save(); history.replaceState(null, '', location.pathname); day = date; tab = 'habits'; hview = 'day';
 }
 
@@ -419,15 +456,15 @@ function renderHabitsDay() {
   return `
     ${S.habits.length ? `<div class="progress">${states.map(s => `<i class="${s === 'done' ? 'on' : s === 'fail' ? 'off' : ''}"></i>`).join('')}</div>` : ''}
     ${fails.length ? `<div class="scold"><b>On doit parler de ton temps d'écran.</b>${fails.map(h =>
-        `<p>${esc(scold(h.app, screenFor(day, h.app), h.limit))}</p>`).join('')}</div>` : ''}
+        `<p>${esc(scold(h.app, screenFor(day, h), h.limit))}</p>`).join('')}</div>` : ''}
     <ul>${S.habits.map((h, i) => {
       const s = states[i], st = streak(h);
       if (h.type === 'limit') {
-        const used = screenFor(day, h.app), p = used == null ? 0 : Math.min(100, used / h.limit * 100);
+        const used = screenFor(day, h), p = used == null ? 0 : Math.min(100, used / h.limit * 100);
         return `<li class="row ${s}">
           <span class="check">${s === 'fail' ? '✕' : '✓'}</span>
           <span class="txt"><b>${esc(h.name)}</b>
-            <small>${used == null ? `en attente du temps d'écran` : `${fmtMin(used)} / ${fmtMin(h.limit)}`}</small>
+            <small>${used == null ? `en attente du temps d'écran` : `${fmtMin(used)} / ${fmtMin(h.limit)}`}${h.pkg ? '' : ` · <button class="linkbtn" data-act="pickapp" data-id="${h.id}">choisir l'app</button>`}</small>
             <div class="bar"><i style="width:${p}%"></i></div></span>
           <button class="min" data-act="setmin" data-id="${h.id}">${used == null ? '+ min' : 'modifier'}</button>
           ${st ? `<span class="streak">🔥${st}</span>` : ''}
@@ -444,8 +481,34 @@ function renderHabitsDay() {
     <form class="add" id="f"><span>+</span><input id="in" autocomplete="off" enterkeyhint="done"
       placeholder="Sport, Anglais… ou Instagram 45"></form>
     <p class="preview" id="pv">Un nom seul = à cocher. Un nom d'app + des minutes = limite d'écran.</p>
-    ${limits.length ? `<p class="section">Temps d'écran</p>
-      <p class="hint">Rempli automatiquement par Automate chaque soir. <button class="linkbtn" data-act="guide">Comment connecter mon téléphone</button></p>` : ''}`;
+    ${screenSection()}`;
+}
+
+function screenSection() {
+  const d = S.screen[day] || {};
+  const apps = Object.entries(d).filter(([k]) => k.includes('.') && !isSystem(k)).sort((a, b) => b[1] - a[1]);
+  const total = apps.reduce((a, [, m]) => a + m, 0), max = apps[0]?.[1] || 1;
+  const limited = new Set(S.habits.filter(h => h.type === 'limit').map(h => h.pkg));
+  const shown = showAllApps ? apps : apps.filter(([, m]) => m >= 1).slice(0, 8);
+  return `<p class="section">Temps d'écran${apps.length ? ` · ${fmtMin(total)}` : ''}</p>
+    ${apps.length ? `<ul>${shown.map(([pkg, m]) => `<li class="row" style="padding:8px 4px">
+        <span class="txt">${esc(appLabel(pkg))}<div class="bar"><i style="width:${m / max * 100}%;background:var(--mute)"></i></div></span>
+        <span class="streak" style="width:52px;text-align:right">${fmtMin(m)}</span>
+        ${limited.has(pkg) ? '<span class="min" style="opacity:.5">limitée</span>' : `<button class="min" data-act="limitapp" data-pkg="${esc(pkg)}">Limiter</button>`}</li>`).join('')}</ul>
+      ${apps.length > shown.length || showAllApps ? `<p class="hint" style="margin-top:8px"><button class="linkbtn" data-act="allapps">${showAllApps ? 'Voir moins' : `Voir les ${apps.length} apps`}</button></p>` : ''}`
+      : `<p class="hint">Pas encore de données pour ce jour. Elles arrivent chaque soir depuis Automate.</p>`}
+    <p class="hint"><button class="linkbtn" data-act="guide">Connecter mon téléphone (Automate)</button></p>`;
+}
+
+function renderPick() {
+  const h = S.habits.find(h => h.id === pickFor), apps = seenApps(30);
+  return `<button class="back" data-act="backday">‹ Retour</button>
+    <h1 style="font-size:24px">Quelle app ?</h1>
+    <p class="hint" style="margin-top:6px">Pour « ${esc(h?.name || '')} ». Apps utilisées ces 30 derniers jours.</p>
+    ${apps.length ? `<ul>${apps.map(a => `<li class="row"><button class="txt" style="text-align:left" data-act="setpkgto" data-pkg="${esc(a.pkg)}">${esc(appLabel(a.pkg))}
+      <small>${esc(a.pkg)}</small></button><span class="streak">${fmtMin(a.m)}</span></li>`).join('')}</ul>`
+      : `<p class="empty">Aucune donnée encore : lance d'abord le flow Automate une fois.</p>`}
+    <p class="hint" style="margin-top:12px"><button class="linkbtn" data-act="setpkg" data-id="${pickFor}">Saisir l'identifiant à la main</button></p>`;
 }
 
 function renderStats() {
@@ -481,78 +544,81 @@ function renderStats() {
 
 function renderGuide() {
   const base = location.origin + location.pathname;
-  const limits = S.habits.filter(h => h.type === 'limit');
   copyBuf = [];
-  const copyField = (label, value, note = '') => {
+  const fx = (label, value, note = '') => {
     copyBuf.push(value);
     return `<div class="field"><small>${label}</small><div class="val"><code>${esc(value)}</code>
       <button class="copy" data-act="copy" data-i="${copyBuf.length - 1}">Copier</button></div>${note ? `<small>${note}</small>` : ''}</div>`;
   };
-  const varName = h => 't_' + norm(h.app);
-  const uri = '"' + base + '#ecran=' + limits.map(h => `${norm(h.app)}:{${varName(h)}}s`).join(',') + '"';
+  const plain = (label, value) => `<div class="field"><small>${label}</small>${value}</div>`;
+  const FX = `<b>fx</b> allumé (bleu)`, NOFX = `<b>fx</b> éteint (barré)`;
   return `
     <button class="back" data-act="backday">‹ Retour</button>
     <h1 style="font-size:24px">Connecter Automate</h1>
-    <p class="hint" style="margin-top:6px">À faire une seule fois, sur ton téléphone Android, environ 10 minutes. Ensuite, chaque soir à 22h, Automate lit ton temps d'écran et l'envoie ici tout seul.</p>
-    ${!limits.length ? `<p class="scold">Crée d'abord au moins une limite d'écran (ex. « Instagram 45 ») dans l'onglet Habitudes, puis reviens ici : les valeurs à copier s'afficheront.</p>` : ''}
+    <p class="hint" style="margin-top:6px">Un seul flow, une seule fois, pour <b>toutes</b> les apps du téléphone. Ensuite tu règles tes limites ici, dans l'onglet Habitudes, sans jamais retoucher Automate.</p>
 
-    <h2>Avant de commencer</h2>
+    <h2>La règle d'or : le bouton fx</h2>
+    <p class="hint" style="font-size:14px;color:var(--text2)">À droite de chaque champ il y a une icône <b>fx</b>. <b>Barrée</b> = le texte est pris tel quel. <b>Bleue</b> = c'est une formule, Automate la calcule. Pour chaque champ ci-dessous, je te dis lequel. Touche fx <i>avant</i> de coller.</p>
+    <p class="hint" style="font-size:14px;color:var(--text2)">Astuce : après avoir touché <b>+</b> pour ajouter un bloc, utilise la <b>loupe</b> en haut et tape son nom (« App list », « For each »…), c'est plus rapide que de chercher dans les catégories.</p>
+
+    <h2>Le schéma final</h2>
+    <p class="hint" style="font-size:14px;color:var(--text2)">Flow beginning → Time await → App list → Variable set (data vide) → For each ⟲ [App usage → Variable set (ajout)] → App start → retour à Time await</p>
+
+    <h2>Étapes</h2>
     <div class="steps">
-      <div class="step"><p>Ouvre cette page dans <b>Chrome</b> sur ton téléphone, puis menu <b>⋮</b> → <b>Ajouter à l'écran d'accueil</b>.</p>
-        <p class="note">Les valeurs ci-dessous sont faites pour être copiées depuis le téléphone.</p></div>
-      <div class="step"><p>Installe <b>Automate</b> (éditeur LlamaLab, icône à engrenages) depuis le Play Store, ouvre-la et accepte les écrans d'accueil.</p></div>
-    </div>
+      <div class="step"><p>Ouvre ton flow « Journée ». Garde <b>Flow beginning</b> et <b>Time await</b>. <b>Supprime</b> l'ancien bloc App usage (appui long → poubelle). Garde App start pour plus tard.</p></div>
 
-    <h2>Créer le flow</h2>
-    <div class="steps" style="counter-reset:s 2">
-      <div class="step"><p>Dans Automate, touche le bouton <b>+</b> en bas à droite pour créer un nouveau flow. Un bloc <b>Flow beginning</b> est déjà présent : c'est le départ.</p></div>
+      <div class="step"><p><b>App list</b> (+ → Apps → App list). Dans <i>Output variables</i> :</p>
+        ${fx('Packages', 'pkgs')}
+        <p class="note">Laisse tout le reste vide. Relie : OK de Time await → IN de App list.</p></div>
 
-      <div class="step"><p><b>Ajouter l'heure.</b> Touche le <b>+</b> en haut (ajouter un bloc) → catégorie <b>Date &amp; time</b> → <b>Time await</b>. Touche le bloc pour l'ouvrir et règle :</p>
-        <div class="field"><small>Time of day</small>22:00</div>
-        <p class="note">Laisse tous les autres champs vides. Valide avec ✓ (ou Done).</p>
-        <p><b>Relier :</b> fais glisser le petit rond <b>OK</b> sous « Flow beginning » jusque sur « Time await ».</p></div>
+      <div class="step"><p><b>Variable set</b> (+ → Variables → Variable set) :</p>
+        ${fx('Variable', 'data')}
+        ${fx(`Value : ${FX}`, '""', 'deux guillemets = texte vide')}
+        <p class="note">Relie : OK de App list → ce bloc.</p></div>
 
-      ${limits.map((h, i) => `
-      <div class="step"><p><b>Lire le temps sur ${esc(h.app)}.</b> <b>+</b> → catégorie <b>Apps</b> → <b>App usage</b>. Ouvre-le et remplis :</p>
-        ${copyField('Minimum timestamp : touche d\'abord l\'icône fx du champ, puis colle', 'timeMerge(Now, 0)', 'minuit aujourd\'hui')}
-        ${copyField('Maximum timestamp : touche fx, puis colle', 'Now', 'maintenant')}
-        ${h.pkg ? copyField('Package (sans fx)', h.pkg)
-          : `<div class="field"><small>Package</small>Identifiant inconnu pour « ${esc(h.app)} ». Touche le champ Package et choisis l'app dans la liste, ou <button class="linkbtn" data-act="setpkg" data-id="${h.id}">saisis-le ici</button> (il se trouve dans le lien de sa page Play Store, après <code>id=</code>).</div>`}
-        ${copyField('Usage duration (tout en bas, section Output variables)', varName(h))}
-        <p class="note">Laisse Interval et Statistic par défaut.</p>
-        <p><b>Relier :</b> la sortie de « ${i === 0 ? 'Time await' : 'App usage ' + esc(limits[i - 1].app)} » → ce bloc.</p></div>`).join('')}
+      <div class="step"><p><b>For each</b> (+ → Flow → For each) :</p>
+        ${fx(`Container : ${FX}`, 'pkgs')}
+        ${fx('Entry value (Output variables)', 'pkg')}
+        <p class="note">Relie : OK du Variable set précédent → IN de For each.</p></div>
 
-      <div class="step"><p><b>Ouvrir l'app avec les résultats.</b> <b>+</b> → catégorie <b>Apps</b> → <b>App start</b>. Ouvre-le et remplis :</p>
-        <div class="field"><small>Action</small>View</div>
-        ${limits.length ? copyField('Data URI : touche fx, puis colle (avec les guillemets)', uri) : ''}
-        <p class="note">Laisse le reste vide.</p>
-        <p><b>Relier :</b> la sortie du dernier « App usage » → « App start ».</p></div>
+      <div class="step"><p><b>App usage</b> (+ → Apps → App usage) :</p>
+        ${fx(`Minimum timestamp : ${FX}`, 'timeMerge(Now, 0)')}
+        ${fx(`Maximum timestamp : ${FX}`, 'Now')}
+        ${fx(`Package : ${FX}`, 'pkg', 'attention : formule, pas le nom d\'une app')}
+        ${fx('Usage duration (Output variables)', 'dur')}
+        <p class="note">Relie : la sortie <b>DO</b> de For each → IN de App usage.</p></div>
 
-      <div class="step"><p><b>Boucler pour chaque jour :</b> fais glisser la sortie <b>OK</b> de « App start » jusque sur « Time await ».</p>
-        <p class="note">La chaîne finale : Flow beginning → Time await → App usage${limits.length > 1 ? ' (×' + limits.length + ')' : ''} → App start → retour à Time await.</p></div>
+      <div class="step"><p>Un 2e <b>Variable set</b> :</p>
+        ${fx('Variable', 'data')}
+        ${fx(`Value : ${FX}`, 'dur >= 60 ? data ++ pkg ++ ":" ++ dur ++ "s," : data', 'ajoute chaque app utilisée plus d\'une minute')}
+        <p class="note">Relie : OK de App usage → ce bloc, puis OK de ce bloc → <b>IN de For each</b> (c'est la boucle).</p></div>
 
-      <div class="step"><p>Touche <b>✓</b> / la disquette en haut pour <b>enregistrer</b>. Donne-lui un nom (ex. « Journée »).</p></div>
+      <div class="step"><p><b>App start</b> (ton bloc existant) :</p>
+        ${plain(`Action : ${NOFX}`, 'View')}
+        ${fx(`Data URI : ${FX}`, `"${base}#ecran=" ++ data`, 'avec les guillemets, exactement comme ça')}
+        <p class="note">Relie : la sortie <b>OK</b> de For each (pas DO) → IN de App start, puis OK de App start → IN de Time await.</p></div>
 
-      <div class="step"><p>Touche <b>Start</b>. Android va demander l'<b>accès aux données d'utilisation</b> pour Automate : active-le.</p>
-        <p class="note">Si rien n'est demandé : Paramètres Android → Applications → Accès spécial → Accès aux données d'utilisation → Automate → Autoriser. Pense aussi à mettre Automate en batterie « Sans restriction », sinon Android risque de l'arrêter la nuit.</p></div>
+      <div class="step"><p>Touche <b>SAVE</b>, reviens à l'écran du flow et touche <b>START</b>. Le bouton STOP doit devenir actif : c'est le signe que le flow tourne.</p></div>
     </div>
 
     <h2>Tester tout de suite</h2>
-    <div class="steps" style="counter-reset:s ${limits.length + 8}">
-      <div class="step"><p>Arrête le flow (<b>Stop</b>), ouvre « Time await » et mets une heure <b>2 minutes plus tard</b> que maintenant. Relance avec <b>Start</b>.</p></div>
-      <div class="step"><p>À l'heure dite, cette app s'ouvre toute seule sur Habitudes avec tes minutes. Si tu as dépassé une limite, elle est barrée en rouge.</p></div>
-      <div class="step"><p>Remets <b>22:00</b> dans Time await, enregistre, relance. C'est fini.</p></div>
+    <div class="steps" style="counter-reset:s 8">
+      <div class="step"><p><b>STOP</b>, ouvre Time await, mets une heure <b>2 minutes plus tard</b>, SAVE, <b>START</b>.</p></div>
+      <div class="step"><p>À l'heure dite, cette app s'ouvre sur Habitudes avec la liste de tes apps et leurs minutes. Touche <b>Limiter</b> à côté de n'importe quelle app pour lui mettre une limite.</p></div>
+      <div class="step"><p>Remets <b>22:00</b>, SAVE, START. Terminé.</p></div>
     </div>
 
     <h2>Si ça ne marche pas</h2>
-    <p class="hint" style="font-size:13px">• « en attente du temps d'écran » reste affiché : vérifie l'accès aux données d'utilisation et que le nom de variable est identique dans App usage et dans Data URI.<br>
-      • Le navigateur s'ouvre au lieu de l'app : normal sur certains téléphones, les données arrivent quand même (même stockage que Chrome).<br>
-      • Tu ajoutes une nouvelle limite d'écran plus tard : reviens sur cette page, ajoute un bloc App usage de plus et recopie le nouveau Data URI.<br>
-      • Pour être grondé plusieurs fois par jour : remplace Time await par <b>Delay</b> (catégorie Flow), durée 1 heure.</p>`;
+    <p class="hint" style="font-size:13px">• Dans Automate, ouvre le flow et regarde le <b>Log</b> : la dernière ligne indique le bloc qui coince.<br>
+      • Rien ne s'ouvre : vérifie que STOP est actif (flow lancé) et que l'heure de Time await est bien dans le futur.<br>
+      • L'app s'ouvre mais sans apps : un fx est mal réglé (le plus souvent Package ou Data URI).<br>
+      • Pour être grondé plusieurs fois par jour : remplace Time await par <b>Delay</b> (Flow → Delay), 1 heure.</p>`;
 }
 
 function renderHabits() {
   if (hview === 'guide') { app.innerHTML = renderGuide(); return; }
+  if (hview === 'pick') { app.innerHTML = renderPick(); return; }
   const seg = `<div class="seg"><button data-act="hv" data-v="day" class="${hview === 'day' ? 'on' : ''}">Jour</button>
     <button data-act="hv" data-v="stats" class="${hview === 'stats' ? 'on' : ''}">Statistiques</button></div>`;
   if (hview === 'stats') {
@@ -626,15 +692,25 @@ document.addEventListener('click', e => {
     case 'delhabit': if (!confirm('Supprimer cette habitude et son historique ?')) return; S.habits = S.habits.filter(h => h.id !== id); break;
     case 'setmin': {
       const h = S.habits.find(h => h.id === id);
-      const v = prompt(`Temps passé sur ${h.app} (minutes) :`, screenFor(day, h.app) ?? ''); if (v === null) return;
+      const v = prompt(`Temps passé sur ${h.app} (minutes) :`, screenFor(day, h) ?? ''); if (v === null) return;
       const d = S.screen[day] ||= {};
-      v.trim() === '' ? delete d[norm(h.app)] : (d[norm(h.app)] = Math.max(0, parseInt(v) || 0));
+      v.trim() === '' ? delete d[hKey(h)] : (d[hKey(h)] = Math.max(0, parseInt(v) || 0));
       break;
+    }
+    case 'allapps': showAllApps = !showAllApps; break;
+    case 'pickapp': pickFor = id; hview = 'pick'; render(); scrollTo(0, 0); return;
+    case 'setpkgto': { const h = S.habits.find(h => h.id === pickFor); h.pkg = b.dataset.pkg; hview = 'day'; break; }
+    case 'limitapp': {
+      const pkg = b.dataset.pkg, name = appLabel(pkg);
+      const v = prompt(`Limite par jour pour ${name} (minutes) :`, '30'); if (v === null) return;
+      const lim = parseInt(v); if (!(lim > 0)) return toast('Nombre de minutes invalide');
+      S.habits.push({ id: uid(), created: TODAY(), type: 'limit', app: name, pkg, limit: lim, name: `Moins de ${fmtMin(lim)} sur ${name}` });
+      toast('Limite ajoutée'); break;
     }
     case 'setpkg': {
       const h = S.habits.find(h => h.id === id);
       const v = prompt(`Identifiant Android de ${h.app} (ex. com.exemple.app) :`, h.pkg || ''); if (v === null) return;
-      h.pkg = v.trim(); break;
+      h.pkg = v.trim(); hview = 'day'; break;
     }
     case 'forcecheck': case 'forcelimit': {
       forceCheck = b.dataset.act === 'forcecheck';
