@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafaf9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Journée</title>
+<style>
+  :root {
+    --bg: #fafaf9; --fg: #1c1917; --mute: #a8a29e; --line: #e7e5e4;
+    --card: #ffffff; --accent: #1c1917; --ok: #16a34a; --bad: #dc2626; --soft-bad: #fef2f2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0c0a09; --fg: #f5f5f4; --mute: #78716c; --line: #292524;
+      --card: #1c1917; --accent: #f5f5f4; --soft-bad: #2a1212; }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); min-height: 100dvh;
+    padding: env(safe-area-inset-top) 0 calc(80px + env(safe-area-inset-bottom)); }
+  main { max-width: 520px; margin: 0 auto; padding: 24px 20px; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  input { font: inherit; color: inherit; background: none; border: 0; outline: none; width: 100%; }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 20px; }
+  h1 { font-size: 28px; font-weight: 650; letter-spacing: -.02em; text-transform: capitalize; }
+  .nav { display: flex; gap: 4px; }
+  .nav button { width: 32px; height: 32px; border-radius: 8px; color: var(--mute); font-size: 18px; }
+  .nav button:hover { background: var(--line); color: var(--fg); }
+  .sub { color: var(--mute); font-size: 14px; margin: -14px 0 20px; }
+
+  .add { display: flex; align-items: center; gap: 10px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+  .add span { color: var(--mute); font-size: 20px; line-height: 1; }
+  .hint { color: var(--mute); font-size: 12px; margin: 0 4px 20px; }
+
+  ul { list-style: none; }
+  li.row { display: flex; align-items: center; gap: 12px; padding: 12px 4px;
+    border-bottom: 1px solid var(--line); }
+  .check { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--mute);
+    display: grid; place-items: center; font-size: 13px; color: transparent; }
+  .done .check { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .fail .check { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .time { flex: none; width: 46px; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--mute); }
+  .now .time { color: var(--fg); font-weight: 600; }
+  .txt { flex: 1; min-width: 0; }
+  .txt small { display: block; color: var(--mute); font-size: 12px; }
+  .done .txt > b, .fail .txt > b { text-decoration: line-through; color: var(--mute); font-weight: 400; }
+  .txt > b { font-weight: 400; }
+  .del { color: var(--mute); opacity: 0; font-size: 18px; padding: 0 4px; }
+  li.row:hover .del { opacity: 1; }
+  @media (hover: none) { .del { opacity: .5; } }
+  .empty { color: var(--mute); text-align: center; padding: 40px 0; font-size: 14px; }
+
+  .scold { background: var(--soft-bad); color: var(--bad); border-radius: 12px; padding: 14px 16px;
+    margin-bottom: 20px; font-size: 14px; }
+  .scold b { display: block; margin-bottom: 4px; font-size: 15px; }
+  .scold p + p { margin-top: 6px; }
+
+  .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--ok); }
+  .fail .bar i { background: var(--bad); }
+  .min { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--mute);
+    padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); }
+  .streak { flex: none; font-size: 12px; color: var(--mute); }
+
+  .progress { display: flex; gap: 6px; margin-bottom: 20px; }
+  .progress i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+  .progress i.on { background: var(--ok); } .progress i.off { background: var(--bad); }
+
+  .toggle { display: flex; gap: 6px; margin: 8px 0 20px; }
+  .toggle button { font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--mute); }
+  .toggle button.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 4px;
+    padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+  .tabs button { padding: 8px 22px; border-radius: 10px; font-size: 14px; color: var(--mute); }
+  .tabs button.on { color: var(--fg); background: var(--line); font-weight: 600; }
+  .section { color: var(--mute); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin: 24px 4px 4px; }
+  .linkbtn { color: var(--mute); font-size: 13px; text-decoration: underline; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav class="tabs">
+  <button data-tab="plan">Planning</button>
+  <button data-tab="habits">Habitudes</button>
+</nav>
+
+<script>
+/* ---------- Données ---------- */
+const KEY = 'journee.v1';
+const S = Object.assign({ tasks: [], habits: [], log: {}, screen: {} }, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+let tab = localStorage.getItem(KEY + '.tab') || 'plan';
+let day = iso(new Date());
+let habitKind = 'check';
+
+function iso(d) { const z = new Date(d - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 10); }
+function shift(dateStr, n) { const d = new Date(dateStr + 'T12:00'); d.setDate(d.getDate() + n); return iso(d); }
+const norm = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}` : `${m} min`;
+
+/* ---------- Saisie rapide : "14h sport", "demain 9h30 anglais", "réunion 18:00" ---------- */
+function parseTask(raw) {
+  let text = ' ' + raw + ' ', date = day, time = '';
+  if (/\s(demain)\s/i.test(text)) { date = shift(iso(new Date()), 1); text = text.replace(/\s(demain)\s/i, ' '); }
+  else if (/\s(aujourd'hui|auj)\s/i.test(text)) { date = iso(new Date()); text = text.replace(/\s(aujourd'hui|auj)\s/i, ' '); }
+  const m = text.match(/\s(?:à\s*)?([01]?\d|2[0-3])\s*(?:h|:)\s*([0-5]\d)?\s/i);
+  if (m) { time = `${m[1].padStart(2, '0')}:${m[2] || '00'}`; text = text.replace(m[0], ' '); }
+  return { text: text.trim().replace(/\s+/g, ' '), date, time };
+}
+
+/* ---------- Habitudes de temps d'écran ---------- */
+// type 'limit' : { app, limit } -> réussie si temps <= limite, barrée sinon
+function screenFor(date, app) {
+  const d = S.screen[date] || {};
+  return d[norm(app)];
+}
+function habitState(h, date) {
+  if (h.type === 'limit') {
+    const used = screenFor(date, h.app);
+    if (used == null) return 'unknown';
+    return used <= h.limit ? 'done' : 'fail';
+  }
+  return S.log[date]?.[h.id] ? 'done' : 'todo';
+}
+function streak(h) {
+  let n = 0, d = iso(new Date());
+  if (habitState(h, d) !== 'done') d = shift(d, -1); // aujourd'hui pas encore fait ≠ série cassée
+  while (habitState(h, d) === 'done') { n++; d = shift(d, -1); }
+  return n;
+}
+
+function scold(app, used, limit) {
+  const r = used / limit, over = used - limit, a = app;
+  const lines = r < 1.25 ? [
+    `${fmtMin(over)} de trop sur ${a}. Rien de dramatique, mais tu avais dit ${fmtMin(limit)}.`,
+    `Petit dépassement sur ${a} (+${fmtMin(over)}). Demain, on s'arrête à temps.`,
+  ] : r < 2 ? [
+    `${fmtMin(used)} sur ${a}. C'était censé être ${fmtMin(limit)} maximum. Sérieusement ?`,
+    `+${fmtMin(over)} sur ${a}. Ce temps-là, il aurait pu aller dans tes habitudes.`,
+  ] : [
+    `${fmtMin(used)} sur ${a}. Plus du double de ta limite. Pose ce téléphone.`,
+    `${a} : ${fmtMin(used)}. Tu t'es fait une promesse et tu l'as explosée. Reprends-toi demain.`,
+  ];
+  if (/clash/i.test(a) && r >= 1.25) lines.push(`Les tours du roi tiendront sans toi. Tes objectifs, non.`);
+  if (/insta|tiktok|snap|youtube/i.test(a) && r >= 1.25) lines.push(`Le scroll infini ne t'a rien apporté de concret aujourd'hui.`);
+  return lines[Math.floor(used + limit) % lines.length];
+}
+
+/* ---------- Import du temps d'écran via l'URL ----------
+   …/index.html#ecran=instagram:52,clash royale:30[,date:2026-12-19]
+   (envoyé par un raccourci iPhone ou une automatisation Android) */
+function importFromHash() {
+  const m = location.hash.match(/ecran=([^&]+)/);
+  if (!m) return;
+  let date = iso(new Date()); const vals = {};
+  decodeURIComponent(m[1]).split(/[,;]/).forEach(p => {
+    const [k, v] = p.split(/[:=]/).map(x => x && x.trim());
+    if (!k || v == null) return;
+    if (k === 'date') { date = v; return; }
+    const n = parseFloat(v); if (isNaN(n)) return;
+    vals[norm(k)] = Math.round(/s$/i.test(v) ? n / 60 : n); // "3120s" = secondes, sinon minutes
+  });
+  S.screen[date] = Object.assign(S.screen[date] || {}, vals);
+  save(); history.replaceState(null, '', location.pathname); day = date; tab = 'habits';
+}
+
+/* ---------- Rendu ---------- */
+const app = document.getElementById('app');
+
+function dayTitle() {
+  const t = iso(new Date());
+  if (day === t) return "Aujourd'hui";
+  if (day === shift(t, 1)) return 'Demain';
+  if (day === shift(t, -1)) return 'Hier';
+  return new Date(day + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
+}
+function head() {
+  const long = new Date(day + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `<header><h1>${dayTitle()}</h1><div class="nav">
+      <button data-act="prev" title="Jour précédent">‹</button>
+      <button data-act="today" title="Aujourd'hui">•</button>
+      <button data-act="next" title="Jour suivant">›</button></div></header>
+    <p class="sub">${long}</p>`;
+}
+
+function renderPlan() {
+  const list = S.tasks.filter(t => t.date === day)
+    .sort((a, b) => (a.time || '99') .localeCompare(b.time || '99'));
+  const nowHM = new Date().toTimeString().slice(0, 5), isToday = day === iso(new Date());
+  const nextIdx = isToday ? list.findIndex(t => !t.done && t.time && t.time >= nowHM) : -1;
+  app.innerHTML = head() + `
+    <form class="add" id="f"><span>+</span><input id="in" placeholder="14h sport, demain 9h30 anglais…" autocomplete="off" enterkeyhint="done"></form>
+    <p class="hint">Tape l'heure n'importe où dans la phrase. « demain » pour le jour suivant.</p>
+    <ul>${list.map((t, i) => `
+      <li class="row ${t.done ? 'done' : ''} ${i === nextIdx ? 'now' : ''}">
+        <button class="check" data-act="task" data-id="${t.id}">✓</button>
+        <span class="time">${t.time || '—'}</span>
+        <span class="txt"><b>${esc(t.text)}</b></span>
+        <button class="del" data-act="deltask" data-id="${t.id}" title="Supprimer">×</button>
+      </li>`).join('')}</ul>
+    ${list.length ? '' : '<p class="empty">Rien de prévu. Ajoute ta première tâche.</p>'}`;
+  document.getElementById('f').onsubmit = e => {
+    e.preventDefault();
+    const v = document.getElementById('in').value.trim(); if (!v) return;
+    const t = parseTask(v); if (!t.text) return;
+    S.tasks.push({ id: uid(), done: false, ...t }); save();
+    if (t.date !== day) day = t.date;
+    render(); document.getElementById('in').focus();
+  };
+}
+
+function renderHabits() {
+  const states = S.habits.map(h => habitState(h, day));
+  const fails = S.habits.filter((h, i) => states[i] === 'fail');
+  app.innerHTML = head() + `
+    ${S.habits.length ? `<div class="progress">${states.map(s => `<i class="${s === 'done' ? 'on' : s === 'fail' ? 'off' : ''}"></i>`).join('')}</div>` : ''}
+    ${fails.length ? `<div class="scold"><b>On doit parler de ton temps d'écran.</b>${fails.map(h =>
+        `<p>${esc(scold(h.app, screenFor(day, h.app), h.limit))}</p>`).join('')}</div>` : ''}
+    <ul>${S.habits.map((h, i) => {
+      const s = states[i], st = streak(h);
+      if (h.type === 'limit') {
+        const used = screenFor(day, h.app), pct = used == null ? 0 : Math.min(100, used / h.limit * 100);
+        return `<li class="row ${s}">
+          <span class="check">${s === 'fail' ? '✕' : '✓'}</span>
+          <span class="txt"><b>${esc(h.name)}</b>
+            <small>${used == null ? `en attente du temps d'écran` : `${fmtMin(used)} / ${fmtMin(h.limit)}`}</small>
+            <div class="bar"><i style="width:${pct}%"></i></div></span>
+          <button class="min" data-act="setmin" data-id="${h.id}" title="Saisir le temps">${used == null ? '+ min' : 'modifier'}</button>
+          ${st ? `<span class="streak">🔥${st}</span>` : ''}
+          <button class="del" data-act="delhabit" data-id="${h.id}" title="Supprimer">×</button></li>`;
+      }
+      return `<li class="row ${s}">
+        <button class="check" data-act="habit" data-id="${h.id}">✓</button>
+        <span class="txt"><b>${esc(h.name)}</b></span>
+        ${st ? `<span class="streak">🔥${st}</span>` : ''}
+        <button class="del" data-act="delhabit" data-id="${h.id}" title="Supprimer">×</button></li>`;
+    }).join('')}</ul>
+    ${S.habits.length ? '' : '<p class="empty">Ajoute les habitudes que tu veux tenir chaque jour.</p>'}
+    <p class="section">Nouvelle habitude</p>
+    <div class="toggle">
+      <button data-act="kind" data-k="check" class="${habitKind === 'check' ? 'on' : ''}">À cocher</button>
+      <button data-act="kind" data-k="limit" class="${habitKind === 'limit' ? 'on' : ''}">Limite d'écran</button>
+    </div>
+    <form class="add" id="f"><span>+</span><input id="in" autocomplete="off" enterkeyhint="done"
+      placeholder="${habitKind === 'check' ? 'Sport, anglais, devoirs, sortir…' : 'Instagram 45, Clash Royale 30…'}"></form>
+    <p class="hint">${habitKind === 'check' ? 'Coche-la chaque jour.' : "Nom de l'app + minutes max par jour. Barrée automatiquement si tu dépasses."}</p>
+    <p class="section">Temps d'écran</p>
+    <p class="hint">Synchronisé depuis ton téléphone via un raccourci (voir README), ou saisi à la main avec « + min ».
+      <button class="linkbtn" data-act="copylink">Copier le lien d'import</button></p>`;
+
+  document.getElementById('f').onsubmit = e => {
+    e.preventDefault();
+    const v = document.getElementById('in').value.trim(); if (!v) return;
+    if (habitKind === 'limit') {
+      const m = v.match(/^(.*?)[\s:]*(\d+)\s*(min|m|h)?$/i);
+      if (!m || !m[1]) { alert('Format : « Instagram 45 » (minutes)'); return; }
+      const lim = +m[2] * (/h/i.test(m[3] || '') ? 60 : 1), name = m[1].trim();
+      S.habits.push({ id: uid(), type: 'limit', app: name, limit: lim, name: `Moins de ${fmtMin(lim)} sur ${name}` });
+    } else S.habits.push({ id: uid(), type: 'check', name: v });
+    save(); render(); document.getElementById('in').focus();
+  };
+}
+
+function render() {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  tab === 'plan' ? renderPlan() : renderHabits();
+}
+
+/* ---------- Actions ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act],[data-tab]'); if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; localStorage.setItem(KEY + '.tab', tab); return render(); }
+  const id = b.dataset.id;
+  switch (b.dataset.act) {
+    case 'prev': day = shift(day, -1); break;
+    case 'next': day = shift(day, 1); break;
+    case 'today': day = iso(new Date()); break;
+    case 'task': { const t = S.tasks.find(t => t.id === id); t.done = !t.done; break; }
+    case 'deltask': S.tasks = S.tasks.filter(t => t.id !== id); break;
+    case 'habit': { const l = S.log[day] ||= {}; l[id] ? delete l[id] : (l[id] = true); break; }
+    case 'delhabit': if (!confirm('Supprimer cette habitude ?')) return; S.habits = S.habits.filter(h => h.id !== id); break;
+    case 'kind': habitKind = b.dataset.k; break;
+    case 'setmin': {
+      const h = S.habits.find(h => h.id === id);
+      const v = prompt(`Temps passé sur ${h.app} (minutes) :`, screenFor(day, h.app) ?? '');
+      if (v === null) return;
+      const d = S.screen[day] ||= {};
+      v.trim() === '' ? delete d[norm(h.app)] : (d[norm(h.app)] = Math.max(0, parseInt(v) || 0));
+      break;
+    }
+    case 'copylink': {
+      const apps = S.habits.filter(h => h.type === 'limit').map(h => `${h.app}:MINUTES`).join(',') || 'instagram:MINUTES';
+      const url = location.origin + location.pathname + '#ecran=' + apps;
+      navigator.clipboard?.writeText(url); alert('Lien copié :\n' + url); return;
+    }
+  }
+  save(); render();
+});
+
+window.addEventListener('hashchange', () => { importFromHash(); render(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+importFromHash();
+render();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
