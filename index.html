@@ -566,7 +566,13 @@ function renderGuide() {
 
     <h2>Étapes</h2>
     <div class="steps">
-      <div class="step"><p>Ouvre ton flow « Journée ». Garde <b>Flow beginning</b> et <b>Time await</b>. <b>Supprime</b> l'ancien bloc App usage (appui long → poubelle). Garde App start pour plus tard.</p></div>
+      <div class="step"><p>Dans Automate, touche le rond bleu <b>+</b> en bas à droite : un nouveau flow s'ouvre avec le bloc <b>Flow beginning</b>. Touche-le, mets <b>Title</b> = Journée, puis SAVE.</p>
+        <p class="note">Pour relier deux blocs : fais glisser la pastille de sortie (GO, OK ou DO) d'un bloc jusque sur la pastille <b>IN</b> du bloc suivant.</p></div>
+
+      <div class="step"><p><b>Time await</b> (+ → loupe → « Time await ») :</p>
+        ${plain('Proceed', 'Exact')}
+        ${plain(`Time of day : ${NOFX}`, '22:00')}
+        <p class="note">Laisse le reste vide. Relie : GO de Flow beginning → IN de Time await.</p></div>
 
       <div class="step"><p><b>App list</b> (+ → Apps → App list). Dans <i>Output variables</i> :</p>
         ${fx('Packages', 'pkgs')}
@@ -594,7 +600,7 @@ function renderGuide() {
         ${fx(`Value : ${FX}`, 'dur >= 60 ? data ++ pkg ++ ":" ++ dur ++ "s," : data', 'ajoute chaque app utilisée plus d\'une minute')}
         <p class="note">Relie : OK de App usage → ce bloc, puis OK de ce bloc → <b>IN de For each</b> (c'est la boucle).</p></div>
 
-      <div class="step"><p><b>App start</b> (ton bloc existant) :</p>
+      <div class="step"><p><b>App start</b> (+ → loupe → « App start ») :</p>
         ${plain(`Action : ${NOFX}`, 'View')}
         ${fx(`Data URI : ${FX}`, `"${base}#ecran=" ++ data`, 'avec les guillemets, exactement comme ça')}
         <p class="note">Relie : la sortie <b>OK</b> de For each (pas DO) → IN de App start, puis OK de App start → IN de Time await.</p></div>
@@ -603,7 +609,7 @@ function renderGuide() {
     </div>
 
     <h2>Tester tout de suite</h2>
-    <div class="steps" style="counter-reset:s 8">
+    <div class="steps" style="counter-reset:s 9">
       <div class="step"><p><b>STOP</b>, ouvre Time await, mets une heure <b>2 minutes plus tard</b>, SAVE, <b>START</b>.</p></div>
       <div class="step"><p>À l'heure dite, cette app s'ouvre sur Habitudes avec la liste de tes apps et leurs minutes. Touche <b>Limiter</b> à côté de n'importe quelle app pour lui mettre une limite.</p></div>
       <div class="step"><p>Remets <b>22:00</b>, SAVE, START. Terminé.</p></div>
