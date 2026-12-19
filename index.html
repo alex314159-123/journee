@@ -371,6 +371,11 @@ const pctTxt = s => pct(s) == null ? '—' : pct(s) + ' %';
 /* ================= Import du temps d'écran (lien envoyé par Automate) ================= */
 // …/journee/#ecran=instagram:3120s,clashroyale:900s   (s = secondes, sinon minutes)
 function importFromHash() {
+  if (/ecran=($|&)/.test(location.hash)) {   // Automate a envoyé une liste vide
+    history.replaceState(null, '', location.pathname); tab = 'habits'; hview = 'day';
+    setTimeout(() => alert("Automate a bien ouvert l'app, mais sans aucune donnée.\n\nDans le flow, vérifie que la pastille DO de « For each » est reliée à « App usage », et que « App list » a Packages = pkgs."), 300);
+    return;
+  }
   const m = location.hash.match(/ecran=([^&]+)/);
   if (!m) return;
   let date = TODAY(); const vals = {};
