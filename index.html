@@ -382,11 +382,6 @@ function parseEntries(str) {
   return { vals, date };
 }
 function importFromHash() {
-  const g = location.hash.match(/gist=([0-9a-f]{20,})/i);
-  if (g) {
-    S.gist = g[1]; save(); history.replaceState(null, '', location.pathname); tab = 'habits'; hview = 'day';
-    setTimeout(() => toast('Note GitHub connectée'), 300); return;
-  }
   if (/ecran=($|&)/.test(location.hash)) {   // Automate a envoyé une liste vide
     history.replaceState(null, '', location.pathname); tab = 'habits'; hview = 'day';
     setTimeout(() => alert("Automate a bien ouvert l'app, mais sans aucune donnée.\n\nDans le flow, vérifie que la pastille DO de « For each » est reliée à « App usage », et que « App list » a Packages = pkgs."), 300);
@@ -397,43 +392,8 @@ function importFromHash() {
   const r = parseEntries(decodeURIComponent(m[1])), vals = r.vals, date = r.date || TODAY();
   S.screen[date] = Object.assign(S.screen[date] || {}, vals);
   S.habits.forEach(h => { if (h.type === 'limit' && !h.pkg) h.pkg = guessPkg(h.app); });
+  S.lastImport = Date.now(); delete S.gist; delete S.lastSync;
   save(); history.replaceState(null, '', location.pathname); day = date; tab = 'habits'; hview = 'day';
-}
-
-/* ================= Synchro en direct : Automate écrit dans une note GitHub secrète (gist), l'app la lit ================= */
-let gistEtag = null, syncing = false;
-async function syncGist(force) {
-  if (!S.gist || syncing || (document.hidden && !force)) return;
-  syncing = true;
-  try {
-    const r = await fetch('https://api.github.com/gists/' + S.gist, { cache: 'no-store', headers: gistEtag ? { 'If-None-Match': gistEtag } : {} });
-    S.lastCheck = Date.now();
-    if (r.status === 304 || !r.ok) { S.syncError = r.ok || r.status === 304 ? '' : 'erreur ' + r.status; return; }
-    gistEtag = r.headers.get('ETag');
-    const file = (await r.json()).files?.['ecran.json'];
-    const c = JSON.parse(file?.content || '{}');
-    S.syncError = '';
-    if (!c.t || c.t * 1000 <= (S.lastSync || 0) || Date.now() - c.t * 1000 > 2 * 864e5) return; // ignore les données de plus de 2 jours
-    const date = iso(new Date(c.t * 1000)), { vals } = parseEntries(c.data || '');
-    const keep = Object.fromEntries(Object.entries(S.screen[date] || {}).filter(([k]) => !k.includes('.')));
-    S.screen[date] = Object.assign(keep, vals);
-    S.lastSync = c.t * 1000;
-    S.habits.forEach(h => { if (h.type === 'limit' && !h.pkg) h.pkg = guessPkg(h.app); });
-    const a = document.activeElement;
-    save(); if (!(a && a.tagName === 'INPUT' && a.value) && !drag) render();
-  } catch (e) { S.syncError = 'hors ligne'; }
-  finally {
-    syncing = false;
-    const a = document.activeElement;
-    if (tab === 'habits' && hview === 'day' && !(a && a.tagName === 'INPUT' && a.value) && !drag) render();
-  }
-}
-function syncLabel() {
-  if (!S.gist) return '';
-  if (!S.lastSync) return S.syncError ? `Synchro : ${S.syncError}` : 'En attente du premier envoi d\'Automate…';
-  const min = Math.round((Date.now() - S.lastSync) / 60000);
-  const when = min < 1 ? "à l'instant" : min < 60 ? `il y a ${min} min` : 'à ' + new Date(S.lastSync).toTimeString().slice(0, 5).replace(':', 'h');
-  return `${min <= 15 ? '● En direct' : 'Dernière synchro'} · mis à jour ${when}${S.syncError ? ' · ' + S.syncError : ''}`;
 }
 
 /* ================= Rendu ================= */
@@ -541,7 +501,7 @@ function screenSection() {
   const limited = new Set(S.habits.filter(h => h.type === 'limit').map(h => h.pkg));
   const shown = showAllApps ? apps : apps.filter(([, m]) => m >= 1).slice(0, 8);
   return `<p class="section">Temps d'écran${apps.length ? ` · ${fmtMin(total)}` : ''}</p>
-    ${S.gist && day === TODAY() ? `<p class="hint" style="margin-top:-4px;${S.lastSync && Date.now() - S.lastSync < 9e5 ? 'color:var(--ok)' : ''}">${syncLabel()}</p>` : ''}
+    ${S.lastImport && day === TODAY() ? `<p class="hint" style="margin-top:-4px">Mis à jour à ${new Date(S.lastImport).toTimeString().slice(0, 5).replace(':', 'h')}</p>` : ''}
     ${apps.length ? `<ul>${shown.map(([pkg, m]) => `<li class="row" style="padding:8px 4px">
         <span class="txt">${esc(appLabel(pkg))}<div class="bar"><i style="width:${m / max * 100}%;background:var(--mute)"></i></div></span>
         <span class="streak" style="width:52px;text-align:right">${fmtMin(m)}</span>
@@ -594,71 +554,44 @@ function renderStats() {
 }
 
 function renderGuide() {
+  const base = location.origin + location.pathname;
   copyBuf = [];
   const fx = (label, value, note = '') => {
     copyBuf.push(value);
     return `<div class="field"><small>${label}</small><div class="val"><code>${esc(value)}</code>
       <button class="copy" data-act="copy" data-i="${copyBuf.length - 1}">Copier</button></div>${note ? `<small>${note}</small>` : ''}</div>`;
   };
-  const plain = (label, value, note = '') => `<div class="field"><small>${label}</small>${value}${note ? `<small>${note}</small>` : ''}</div>`;
+  const plain = (label, value) => `<div class="field"><small>${label}</small>${value}</div>`;
   const FX = `<b>fx</b> bleu`, NOFX = `<b>fx</b> barré`;
-  const gist = S.gist || 'ID_DE_TA_NOTE';
   const step = (title, body, link) => `<div class="step"><p><b>${title}</b></p>${body}${link ? `<p class="note">Relie : ${link}</p>` : ''}</div>`;
   return `
     <button class="back" data-act="backday">‹ Retour</button>
     <h1 style="font-size:24px">Connecter Automate</h1>
-    <p class="hint" style="margin-top:6px">Toutes les 5 minutes, Automate mesure le temps de <b>toutes</b> tes apps et l'écrit dans une note secrète sur ton GitHub. Cette app la lit toute seule : ton temps d'écran est à jour en permanence, sans rien ouvrir.</p>
-    ${S.gist ? `<p class="hint" style="color:var(--ok)">✓ Note GitHub connectée à cette app.</p>`
-      : `<p class="scold">Cette app n'est pas encore reliée à ta note GitHub. Ouvre d'abord le lien de connexion qu'on t'a donné (il finit par <code>#gist=…</code>), puis reviens ici.</p>`}
+    <p class="hint" style="margin-top:6px">Toutes les 15 minutes, Automate mesure le temps de toutes tes apps et ouvre cette app pour le lui donner.</p>
 
     <h2>Les 3 règles</h2>
     <p class="hint" style="font-size:14px;color:var(--text2)">
-      • <b>Ajouter un bloc</b> : rond bleu <b>+</b> → loupe → tape le nom du bloc.<br>
-      • <b>Relier</b> : fais glisser la pastille de sortie (GO, OK, DO, FAIL) jusque sur la pastille <b>IN</b> du bloc suivant.<br>
-      • <b>fx</b> à droite d'un champ : <b>bleu</b> = formule calculée, <b>barré</b> = texte tel quel. Règle-le <i>avant</i> de coller.</p>
+      • <b>Ajouter un bloc</b> : rond bleu <b>+</b> → loupe → tape le nom.<br>
+      • <b>Relier</b> : glisse la pastille de sortie (GO, OK, DO) sur la pastille <b>IN</b> du bloc suivant.<br>
+      • <b>fx</b> : <b>bleu</b> = formule, <b>barré</b> = texte tel quel. Règle-le avant de coller.</p>
 
-    <h2>A. Créer ta clé GitHub (une fois)</h2>
+    <h2>Le flow</h2>
+    <p class="hint" style="font-size:14px;color:var(--text2)">Flow beginning → App list → Variable set → For each ⟲ [App usage → Variable set] → App start → Delay → retour à App list</p>
     <div class="steps">
-      <div class="step"><p>Ouvre directement cette page (connecté à GitHub) : <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:inherit">github.com/settings/personal-access-tokens/new</a></p>
-        <p class="note">Chemin manuel sur téléphone : Settings → bouton <b>Menu</b> en haut → tout en bas <b>Developer settings</b> → Personal access tokens → Fine-grained tokens → Generate new token.</p></div>
-      <div class="step"><p>Token name : <code>Automate Journée</code>. Expiration : <b>366 days</b> (ou le plus long proposé). Repository access : <b>Public repositories</b>.</p></div>
-      <div class="step"><p>Dans <b>Permissions</b> → onglet <b>Account</b> (et pas Repositories) → <b>Gists</b> : choisis <b>Read and write</b>. Ne coche rien d'autre.</p></div>
-      <div class="step"><p><b>Generate token</b>, puis <b>copie la clé</b> (elle commence par <code>github_pat_</code>). Elle ne s'affiche qu'une fois : garde-la dans le presse-papiers pour l'étape B2.</p>
-        <p class="note">Cette clé ne peut que modifier tes notes (gists). Ne la partage pas, et ne partage pas ton flow Automate une fois la clé dedans.</p></div>
-    </div>
-
-    <h2>B. Le flow (supprime l'ancien d'abord)</h2>
-    <div class="steps" style="counter-reset:s 4">
-      ${step('Nouveau flow', `<p>Rond bleu <b>+</b> sur la liste des flows. Touche <b>Flow beginning</b>, Title = <code>Journée</code>, SAVE.</p>`)}
-      ${step('Variable set', `${fx('Variable', 'token')}${plain(`Value : ${NOFX}`, 'colle ta clé github_pat_… (sans guillemets)')}`, 'GO de Flow beginning → IN de ce bloc.')}
-      ${step('Failure catch', `<p class="note">Il empêche le flow de s'arrêter quand tu n'as pas de réseau.</p>${plain(`Retry limit : ${NOFX}`, '100')}`, 'OK du Variable set → IN de Failure catch. (Sa pastille FAIL sera reliée à l\'étape 15.)')}
-      ${step('App list', fx('Packages (Output variables)', 'pkgs'), 'OK de Failure catch → IN de App list.')}
-      ${step('Variable set', `${fx('Variable', 'data')}${fx(`Value : ${FX}`, '""', 'deux guillemets = texte vide')}`, 'OK de App list → IN de ce bloc.')}
+      ${step('Flow beginning', '<p>Déjà là dans un nouveau flow. Title = <code>Journée</code>.</p>')}
+      ${step('App list', fx('Packages (Output variables)', 'pkgs'), 'GO de Flow beginning → IN de App list.')}
+      ${step('Variable set', `${fx('Variable', 'data')}${fx(`Value : ${FX}`, '""')}`, 'OK de App list → IN.')}
       ${step('For each', `${fx(`Container : ${FX}`, 'pkgs')}${fx('Entry value (Output variables)', 'pkg')}`, 'OK du Variable set → IN de For each.')}
       ${step('App usage', `${fx(`Minimum timestamp : ${FX}`, 'timeMerge(Now, 0)')}${fx(`Maximum timestamp : ${FX}`, 'Now')}${fx(`Package : ${FX}`, 'pkg')}${fx('Usage duration (Output variables)', 'dur')}`, '<b>DO</b> (orange) de For each → IN de App usage.')}
-      ${step('Variable set', `${fx('Variable', 'data')}${fx(`Value : ${FX}`, 'dur >= 60 ? data ++ pkg ++ ":" ++ dur ++ "s," : data')}`, 'OK de App usage → IN de ce bloc, puis OK de ce bloc → <b>IN de For each</b> (la boucle).')}
-      ${step('HTTP request', `${fx(`Request URL : ${NOFX}`, 'https://api.github.com/gists/' + gist)}
-        ${fx(`Request method : ${NOFX}`, 'POST')}
-        ${fx(`Request content type : ${NOFX}`, 'application/json')}
-        ${fx(`Request content body : ${FX}`, 'jsonEncode({"files": {"ecran.json": {"content": jsonEncode({"t": Now, "data": data})}}})')}
-        ${fx(`Request headers : ${FX}`, '{"Authorization": "Bearer " ++ token, "Accept": "application/vnd.github+json"}')}
-        <p class="note">Le reste par défaut.</p>`, '<b>OK</b> de For each (pas DO) → IN de HTTP request.')}
-      ${step('Delay', `${plain('Proceed', 'Inexact')}${fx(`Duration : ${NOFX}`, '300', '300 secondes = 5 minutes. Laisse « Wake up » décoché : inutile de mesurer quand l\'écran est éteint.')}`, 'OK de HTTP request → IN de Delay, puis OK de Delay → <b>IN de Failure catch</b>.')}
-      <div class="step"><p><b>Réseau coupé</b> : relie la pastille <b>FAIL</b> de Failure catch → IN de <b>Delay</b>. Ainsi, sans réseau, il attend 5 min et réessaie.</p></div>
-      <div class="step"><p>Quitte l'éditeur (← et enregistre), puis <b>START</b>. STOP doit devenir actif.</p></div>
-    </div>
-
-    <h2>C. Vérifier</h2>
-    <div class="steps" style="counter-reset:s 16">
-      <div class="step"><p>Dans le Log d'Automate, tu dois voir des paires <code>App usage</code> / <code>Variable set</code>, puis <code>HTTP request</code>, puis <code>Delay</code>.</p></div>
-      <div class="step"><p>Reviens ici, onglet Habitudes : sous « Temps d'écran » tu dois lire <b>● En direct · mis à jour il y a X min</b> et la liste de tes apps. Touche <b>Limiter</b> sur une app pour la limiter.</p></div>
+      ${step('Variable set', `${fx('Variable', 'data')}${fx(`Value : ${FX}`, 'dur >= 60 ? data ++ pkg ++ ":" ++ dur ++ "s," : data')}`, 'OK de App usage → IN, puis OK de ce bloc → <b>IN de For each</b>.')}
+      ${step('App start', `${plain(`Action : ${NOFX}`, 'View')}${fx(`Data URI : ${FX}`, `"${base}#ecran=" ++ data`)}`, '<b>OK</b> de For each (pas DO) → IN de App start.')}
+      ${step('Delay', `${fx(`Duration : ${NOFX}`, '900', '900 secondes = 15 minutes')}`, 'OK de App start → IN de Delay, puis OK de Delay → <b>IN de App list</b>.')}
+      <div class="step"><p>Quitte l'éditeur (← et enregistre), puis <b>START</b>. L'app doit s'ouvrir tout de suite avec tes apps et leurs minutes.</p></div>
     </div>
 
     <h2>Si ça ne marche pas</h2>
-    <p class="hint" style="font-size:13px">• Log qui s'arrête sur <code>HTTP request</code> : clé mal copiée, ou permission Gists pas en « Read and write ».<br>
-      • Log qui saute de <code>For each</code> à <code>HTTP request</code> sans <code>App usage</code> : la pastille DO n'est pas reliée.<br>
-      • « En attente du premier envoi » qui reste : le flow n'est pas lancé (START), ou l'ID de la note dans Request URL est faux.<br>
-      • Envoie une capture du Log en cas de doute.</p>`;
+    <p class="hint" style="font-size:13px">• Envoie une capture du <b>Log</b> (écran du flow avec START/STOP) et une du schéma du flow.<br>
+      • Pour une mise à jour toutes les heures au lieu de 15 min : mets 3600 dans Delay.</p>`;
 }
 
 function renderHabits() {
@@ -805,9 +738,7 @@ document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 
 window.addEventListener('hashchange', () => { importFromHash(); render(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !drag) { render(); syncGist(); } });
-setInterval(() => syncGist(), 60000);
-setTimeout(() => syncGist(true), 500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !drag) render(); });
 importFromHash();
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
