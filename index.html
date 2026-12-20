@@ -170,6 +170,7 @@ const PKG = {
   clashofclans: 'com.supercell.clashofclans', brawlstars: 'com.supercell.brawlstars', twitter: 'com.twitter.android',
   x: 'com.twitter.android', netflix: 'com.netflix.mediaclient', whatsapp: 'com.whatsapp', reddit: 'com.reddit.frontpage',
   twitch: 'tv.twitch.android.app', discord: 'com.discord', spotify: 'com.spotify.music', pinterest: 'com.pinterest',
+  brave: 'com.brave.browser', chrome: 'com.android.chrome', automate: 'com.llamalab.automate', samsunginternet: 'com.sec.android.app.sbrowser',
 };
 
 const NICE = { 'com.instagram.android': 'Instagram', 'com.zhiliaoapp.musically': 'TikTok', 'com.google.android.youtube': 'YouTube',
@@ -179,15 +180,17 @@ const NICE = { 'com.instagram.android': 'Instagram', 'com.zhiliaoapp.musically':
   'com.discord': 'Discord', 'com.spotify.music': 'Spotify', 'com.pinterest': 'Pinterest', 'com.android.chrome': 'Chrome',
   'com.google.android.gm': 'Gmail', 'com.google.android.apps.maps': 'Maps', 'com.sec.android.app.camera': 'Appareil photo',
   'com.samsung.android.messaging': 'Messages', 'com.google.android.apps.messaging': 'Messages', 'org.telegram.messenger': 'Telegram',
-  'com.amazon.avod.thirdpartyclient': 'Prime Video', 'com.disney.disneyplus': 'Disney+', 'com.linkedin.android': 'LinkedIn' };
+  'com.amazon.avod.thirdpartyclient': 'Prime Video', 'com.disney.disneyplus': 'Disney+', 'com.linkedin.android': 'LinkedIn',
+  'com.brave.browser': 'Brave', 'com.llamalab.automate': 'Automate', 'com.sec.android.app.sbrowser': 'Samsung Internet', 'org.mozilla.firefox': 'Firefox' };
+const GENERIC = /^(com|org|net|tv|io|android|app|apps|mobile|google|sec|samsung|client|free|lite|browser)$/;
 // Nom lisible d'une app à partir de son identifiant Android
 function appLabel(pkg) {
   if (NICE[pkg]) return NICE[pkg];
-  const parts = pkg.split('.').filter(x => !/^(com|org|net|tv|io|android|app|apps|mobile|google|sec|samsung|client|free|lite)$/.test(x));
+  const parts = pkg.split('.').filter(x => !GENERIC.test(x));
   const w = parts[parts.length - 1] || pkg.split('.').pop();
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
-const isSystem = p => /launcher|systemui|llamalab|inputmethod|honeyboard|\.home$|permissioncontroller|packageinstaller/.test(p);
+const isSystem = p => /launcher|systemui|inputmethod|honeyboard|\.home$|permissioncontroller|packageinstaller/.test(p);
 // Apps vues dans le temps d'écran importé (14 derniers jours), triées par temps
 function seenApps(days = 14) {
   const tot = {};
@@ -202,7 +205,8 @@ function guessPkg(app) {
   const n = norm(app); if (!n) return '';
   if (PKG[n]) return PKG[n];
   for (const [k, p] of Object.entries(PKG)) if (k.length > 2 && n.length > 2 && (k.startsWith(n) || n.startsWith(k))) return p;
-  const hit = seenApps(60).find(a => norm(appLabel(a.pkg)).startsWith(n) || n.startsWith(norm(appLabel(a.pkg))));
+  const hit = seenApps(60).find(a => norm(appLabel(a.pkg)).startsWith(n) || n.startsWith(norm(appLabel(a.pkg)))
+    || a.pkg.split('.').some(seg => seg.length > 2 && !GENERIC.test(seg) && (seg.startsWith(n) || n.startsWith(seg))));
   return hit ? hit.pkg : '';
 }
 
@@ -567,7 +571,7 @@ function renderGuide() {
   return `
     <button class="back" data-act="backday">‹ Retour</button>
     <h1 style="font-size:24px">Connecter Automate</h1>
-    <p class="hint" style="margin-top:6px">Toutes les 15 minutes, Automate mesure le temps de toutes tes apps et ouvre cette app pour le lui donner.</p>
+    <p class="hint" style="margin-top:6px">Tu ouvres Journée avec un raccourci Automate sur ton écran d'accueil : en 2-3 secondes, il mesure le temps de toutes tes apps et ouvre Journée à jour. Rien ne s'ouvre jamais tout seul.</p>
 
     <h2>Les 3 règles</h2>
     <p class="hint" style="font-size:14px;color:var(--text2)">
@@ -576,7 +580,7 @@ function renderGuide() {
       • <b>fx</b> : <b>bleu</b> = formule, <b>barré</b> = texte tel quel. Règle-le avant de coller.</p>
 
     <h2>Le flow</h2>
-    <p class="hint" style="font-size:14px;color:var(--text2)">Flow beginning → App list → Variable set → For each ⟲ [App usage → Variable set] → App start → Delay → retour à App list</p>
+    <p class="hint" style="font-size:14px;color:var(--text2)">Flow beginning → App list → Variable set → For each ⟲ [App usage → Variable set] → App start (fin)</p>
     <div class="steps">
       ${step('Flow beginning', '<p>Déjà là dans un nouveau flow. Title = <code>Journée</code>.</p>')}
       ${step('App list', fx('Packages (Output variables)', 'pkgs'), 'GO de Flow beginning → IN de App list.')}
@@ -585,13 +589,14 @@ function renderGuide() {
       ${step('App usage', `${fx(`Minimum timestamp : ${FX}`, 'timeMerge(Now, 0)')}${fx(`Maximum timestamp : ${FX}`, 'Now')}${fx(`Package : ${FX}`, 'pkg')}${fx('Usage duration (Output variables)', 'dur')}`, '<b>DO</b> (orange) de For each → IN de App usage.')}
       ${step('Variable set', `${fx('Variable', 'data')}${fx(`Value : ${FX}`, 'dur >= 60 ? data ++ pkg ++ ":" ++ dur ++ "s," : data')}`, 'OK de App usage → IN, puis OK de ce bloc → <b>IN de For each</b>.')}
       ${step('App start', `${plain(`Action : ${NOFX}`, 'View')}${fx(`Data URI : ${FX}`, `"${base}#ecran=" ++ data`)}`, '<b>OK</b> de For each (pas DO) → IN de App start.')}
-      ${step('Delay', `${fx(`Duration : ${NOFX}`, '900', '900 secondes = 15 minutes')}`, 'OK de App start → IN de Delay, puis OK de Delay → <b>IN de App list</b>.')}
-      <div class="step"><p>Quitte l'éditeur (← et enregistre), puis <b>START</b>. L'app doit s'ouvrir tout de suite avec tes apps et leurs minutes.</p></div>
+      <div class="step"><p>La sortie <b>OK</b> de App start ne va <b>nulle part</b> : le flow s'arrête là. (S'il y avait un bloc Delay, supprime-le.)</p></div>
+      <div class="step"><p>Ouvre <b>Flow beginning</b> → touche <b>INSTALL HOME SCREEN SHORTCUT</b> → accepte d'ajouter l'icône. SAVE.</p></div>
+      <div class="step"><p>Sur ton écran d'accueil, utilise désormais <b>cette icône</b> pour ouvrir Journée (tu peux supprimer l'ancienne). Pas besoin de START : le raccourci lance le flow à chaque fois.</p></div>
     </div>
 
     <h2>Si ça ne marche pas</h2>
     <p class="hint" style="font-size:13px">• Envoie une capture du <b>Log</b> (écran du flow avec START/STOP) et une du schéma du flow.<br>
-      • Pour une mise à jour toutes les heures au lieu de 15 min : mets 3600 dans Delay.</p>`;
+      • L'app s'ouvre mais une app manque dans la liste : elle a été utilisée moins d'une minute aujourd'hui.</p>`;
 }
 
 function renderHabits() {
